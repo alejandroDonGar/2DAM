@@ -4,13 +4,16 @@ etiqueta: UT4
 orden: 4
 entrada: El CRUD de siempre convertido en una API REST. Spring crea los objetos y los conecta, Spring Boot arranca el servidor, y nosotros escribimos controladores, servicios y repositorios que responden con JSON y códigos HTTP.
 cuando: desde el 10 nov. (en curso)
-ejercicios: api-tareas y API de películas con JDBC
+ejercicios: api-tareas, API de películas con JDBC y API de tareas con cinco almacenamientos
 ruta: { texto: Spring y Spring Boot en CodeLearn, url: "https://codelearnacademy.github.io/spring/" }
 crud: 4
 ---
 import Fragmento from '../../../components/Fragmento.astro';
 import ViajeDato from '../../../components/esquemas/ViajeDato.astro';
 import Puzle from '../../../components/Puzle.astro';
+import Pasos from '../../../components/Pasos.astro';
+import Paso from '../../../components/Paso.astro';
+import CincoCaminos from '../../../components/esquemas/CincoCaminos.astro';
 
 ## De `new` a la inyección de dependencias
 
@@ -567,7 +570,7 @@ Hay tres niveles de acceso a datos en Spring, de más a menos SQL escrito:
 |---|---|---|
 | Spring JDBC (`JdbcTemplate`) | todo el SQL y el `RowMapper` | UT4 |
 | JPA con `EntityManager` | entidades y JPQL | UT3 |
-| Spring Data JPA | una interfaz; las consultas sencillas se generan por el nombre del método | próximas lecciones |
+| Spring Data JPA | una interfaz; las consultas sencillas se generan por el nombre del método | UT4, [último tema](#el-mismo-crud-cinco-veces) |
 
 ### Código paso a paso
 
@@ -805,10 +808,6 @@ En `/v3/api-docs`. Swagger UI, en `/swagger-ui.html`, la lee para pintar la pág
 
 </details>
 
-### Lo que viene
-
-La ruta sigue con temas que todavía no hemos hecho en clase: Tomcat embebido y empaquetado en JAR (lecciones 46 a 52), PostgreSQL con Spring Data JPA y transacciones (60 a 67), configuración por entornos (68 a 72), Spring Security (79 a 82) y Docker con CI/CD (88 a 99).
-
 ### Fuentes
 
 1. [CodeLearn, lección 75: pruebas de la API de tareas con MockMvc](https://codelearnacademy.github.io/spring/leccion75/)
@@ -816,3 +815,323 @@ La ruta sigue con temas que todavía no hemos hecho en clase: Tomcat embebido y 
 3. [Documentación de springdoc-openapi](https://springdoc.org/)
 4. [Documentación de Spring Framework: MockMvc](https://docs.spring.io/spring-framework/reference/testing/mockmvc.html)
 5. [Artículos de Spring y Spring Boot en Medium (@techphile)](https://medium.com/@techphile)
+
+## El mismo CRUD, cinco veces
+
+### Qué se ve
+
+La práctica que cierra el bloque «El mismo CRUD, cinco veces» de la portada. Una sola API de tareas guarda los mismos datos de cinco formas: en CSV, en JSON, en XML, con `JdbcTemplate` y con Spring Data JPA. Cada almacenamiento tiene su propio controlador, su servicio y su repositorio, así que se ven a la vez todas las formas de guardar del curso y lo poco que cambia el resto del código entre una y otra.
+
+### Conceptos
+
+**Tres modelos con nombres distintos.** Como en la práctica de películas, cada capa llama a los datos a su manera, para que ninguna pueda colarse en la de al lado sin pasar por un mapper:
+
+| Capa | Tipos | Campos |
+|---|---|---|
+| HTTP | `TareaRequest`, `TareaResponse` (records) | `id`, `titulo` |
+| Dominio | `Tarea` (record) | `identificador`, `nombre` |
+| Persistencia | `TareaEntityCsv`, `Json`, `Xml` (clases con getters y setters), `TareaEntityJdbc` (record) y `TareaEntityOrm` (entidad JPA) | `idTarea`, `nombreTarea` |
+
+Los mappers son clases `final` con constructor privado y métodos `static`, porque no guardan nada y no hace falta que sean beans: `TareaMapperServicio.toDomain` convierte la petición en `Tarea`, cada `TareaMapperX` tiene `toEntity` y `toDomain` para su almacenamiento, y `TareaMapperApi.toResponse` monta la respuesta. Otra opción válida sería quitar el `static`, marcarlos con `@Component` e inyectarlos como cualquier otro bean.
+
+**Una interfaz y cinco implementaciones.** Los cinco repositorios implementan `ITareaRepository` y los cinco servicios, `ITareaService`. Cuando un servicio pide un `ITareaRepository` por su constructor, Spring encuentra cinco beans de ese tipo y no sabe cuál darle. El parámetro lleva `@Qualifier("tareaRepositoryJdbc")`, que coincide con el nombre del bean: por defecto, el de la clase con la primera letra en minúscula. Igual pasa entre controlador y servicio.
+
+**Quién pone el id.** En los ficheros no hay nadie que lo genere, así que Java lee todas las tareas y usa el mayor id más uno. En las tablas lo genera SQLite con `AUTOINCREMENT`: con JDBC se recupera en la misma sentencia con `RETURNING id`, y con JPA lo copia Hibernate en la entidad gracias a `@GeneratedValue(strategy = IDENTITY)`.
+
+<CincoCaminos />
+
+**Tres formas de persistencia en Spring, juntas en un proyecto.** Los ficheros siguen la idea de la UT1: cargar la lista entera, cambiarla en memoria y volver a escribirla. `JdbcTemplate` es el JDBC de la UT2 sin abrir ni cerrar nada. Y <mark>Spring Data JPA</mark> va un paso más allá del `EntityManager` de la UT3: basta una interfaz que extienda `JpaRepository<TareaEntityOrm, Long>` para tener `findAll`, `findById`, `save`, `existsById` y `deleteById` sin escribir su código. Spring crea la implementación al arrancar.
+
+**El contrato HTTP** es el mismo para las cinco rutas, de `/api/csv/tareas` a `/api/orm/tareas`, y suma 25 operaciones en Swagger:
+
+| Operación | Bien | Mal |
+|---|---|---|
+| `GET` | 200 y la lista (vacía si no hay tareas) | |
+| `GET /{id}` | 200 y la tarea | 404 si no existe |
+| `POST` | 201, la tarea creada y la cabecera `Location` | 400 si el título está vacío o en blanco |
+| `PUT /{id}` | 200 y la tarea cambiada | 400 si el título no vale, 404 si no existe |
+| `DELETE /{id}` | 204 sin cuerpo | 404 si no existe |
+
+El 400 sale solo: `TareaRequest` marca el título con `@NotBlank` (de Bean Validation) y el controlador recibe el cuerpo con `@Valid`. Si falla, Spring ni siquiera llama al método. El 404 lo decide el controlador según lo que devuelva el servicio: un `Optional` vacío o un `false`.
+
+### Código paso a paso
+
+<Pasos nombre="Una tarea por los cinco caminos">
+<Paso titulo="1. Controlador">
+
+Los cinco controladores son iguales salvo la ruta, el `@Tag` de Swagger y el `@Qualifier`. El alta construye la URL de la tarea nueva a partir de la de la petición, y el borrado devuelve `ResponseEntity<Void>` para que el 204 no lleve cuerpo:
+
+<Fragmento archivo="TareaControllerOrm.java" ejercicio="API multi-almacenamiento" ruta="api-tareas-multi-almacenamiento-AlejandroDonateGarcia/src/main/java/aula/tareas/controller/TareaControllerOrm.java">
+
+```java
+public TareaControllerOrm(@Qualifier("tareaServiceOrm") ITareaService servicio) {
+    this.servicio = servicio;
+}
+
+@PostMapping
+public ResponseEntity<TareaResponse> crear(@Valid @RequestBody TareaRequest request) {
+    Tarea creada = servicio.crear(request);
+    // Location = la URL de esta petición + /{id} de la tarea creada
+    URI location = ServletUriComponentsBuilder.fromCurrentRequest()
+            .path("/{id}")
+            .buildAndExpand(creada.identificador())
+            .toUri();
+    return ResponseEntity.created(location).body(TareaMapperApi.toResponse(creada));
+}
+
+@DeleteMapping("/{id}")
+public ResponseEntity<Void> eliminar(@PathVariable long id) {
+    if (servicio.eliminar(id)) {
+        return ResponseEntity.noContent().build();
+    }
+    return ResponseEntity.notFound().build();
+}
+```
+
+</Fragmento>
+
+`buscar` y `actualizar` siguen el mismo patrón con el `Optional`: `.map(tarea -> ResponseEntity.ok(...)).orElse(ResponseEntity.notFound().build())`.
+
+</Paso>
+<Paso titulo="2. Servicio">
+
+El servicio solo elige el repositorio y traduce la petición. El mapper del servicio decide de dónde sale el id: en el alta se ignora el del cuerpo y en la edición manda el de la URL.
+
+<Fragmento archivo="TareaMapperServicio.java" ejercicio="API multi-almacenamiento" ruta="api-tareas-multi-almacenamiento-AlejandroDonateGarcia/src/main/java/aula/tareas/mapper/TareaMapperServicio.java">
+
+```java
+// Alta: el id va a null porque lo asigna el almacenamiento (aunque el JSON traiga uno)
+public static Tarea toDomain(TareaRequest request) {
+    return new Tarea(null, request.titulo());
+}
+
+// Actualización: manda el id de la URL, no el del cuerpo
+public static Tarea toDomain(long id, TareaRequest request) {
+    return new Tarea(id, request.titulo());
+}
+```
+
+</Fragmento>
+
+<Fragmento archivo="TareaServiceJdbc.java" ejercicio="API multi-almacenamiento" ruta="api-tareas-multi-almacenamiento-AlejandroDonateGarcia/src/main/java/aula/tareas/service/TareaServiceJdbc.java">
+
+```java
+public TareaServiceJdbc(@Qualifier("tareaRepositoryJdbc") ITareaRepository repository) {
+    this.repository = repository;
+}
+
+@Override
+public Tarea crear(TareaRequest request) {
+    return repository.create(TareaMapperServicio.toDomain(request));
+}
+```
+
+</Fragmento>
+
+</Paso>
+<Paso titulo="3. Ficheros">
+
+Es el `AbstractFileRepository` de la UT1 con otro nombre: la clase abstracta hace el CRUD sobre una lista y deja a cada formato solo leer y escribir el fichero entero. Los métodos son `synchronized` para que dos peticiones a la vez no lean el mismo fichero, añadan cada una su tarea y la segunda borre la de la primera al escribir.
+
+<Fragmento archivo="RepositorioTareaFichero.java" ejercicio="API multi-almacenamiento" ruta="api-tareas-multi-almacenamiento-AlejandroDonateGarcia/src/main/java/aula/tareas/repository/RepositorioTareaFichero.java">
+
+```java
+abstract class RepositorioTareaFichero implements ITareaRepository {
+    // readAll debe devolver una lista modificable
+    abstract List<Tarea> readAll();
+    abstract void writeAll(List<Tarea> tareas);
+
+    @Override
+    public synchronized Tarea create(Tarea tarea) {
+        List<Tarea> tareas = readAll();
+        // id nuevo = el mayor guardado + 1 (1 si el fichero está vacío)
+        long siguiente = tareas.stream().mapToLong(Tarea::identificador).max().orElse(0) + 1;
+        Tarea nueva = new Tarea(siguiente, tarea.nombre());
+        tareas.add(nueva);
+        writeAll(tareas);
+        return nueva;
+    }
+}
+```
+
+</Fragmento>
+
+`TareaRepositoryXml` la extiende y solo pone `readAll` y `writeAll` con `XmlMapper` y una clase contenedora, para que el documento sea `<tareas><tarea>…</tarea></tareas>`. Dos casos frontera: el fichero no existe hasta la primera alta, y un `<tareas/>` sin hijos deja la lista a `null`:
+
+<Fragmento archivo="TareaRepositoryXml.java" ejercicio="API multi-almacenamiento" ruta="api-tareas-multi-almacenamiento-AlejandroDonateGarcia/src/main/java/aula/tareas/repository/TareaRepositoryXml.java">
+
+```java
+@Override
+List<Tarea> readAll() {
+    File fichero = path.toFile();
+    List<Tarea> tareas = new ArrayList<>();
+    // el fichero no existe hasta la primera alta
+    if (!fichero.exists() || fichero.length() == 0) {
+        return tareas;
+    }
+    DocumentoXml documento = mapper.readValue(fichero, DocumentoXml.class);
+    // <tareas/> sin hijos deja la lista a null
+    if (documento.getTareas() != null) {
+        for (TareaEntityXml entity : documento.getTareas()) {
+            tareas.add(TareaMapperXml.toDomain(entity));
+        }
+    }
+    return tareas;
+}
+```
+
+</Fragmento>
+
+Los repositorios CSV y JSON no extienden la clase abstracta: el enunciado solo la pedía para XML, así que repiten los cinco métodos con su propio `leer()` y `saveAll()`. Con Jackson 3, el JSON no necesita `try/catch`, porque sus errores (`JacksonException`) ya no son excepciones comprobadas.
+
+</Paso>
+<Paso titulo="4. JDBC">
+
+Comparado con el JDBC a mano de `api-tareas` (en el tema «Persistencia dentro de Spring»), desaparecen `DriverManager`, los try-with-resources, `executeQuery` y `rs.next()`. Pulsa «Depurar» para seguir un alta:
+
+<Fragmento archivo="TareaRepositoryJdbc.java" ejercicio="API multi-almacenamiento" ruta="api-tareas-multi-almacenamiento-AlejandroDonateGarcia/src/main/java/aula/tareas/repository/TareaRepositoryJdbc.java" depurar={[
+  { l: 2, v: { tarea: 'Tarea[identificador=null, nombre=Leer el tema]' }, t: 'El servicio pasa una tarea sin id: TareaMapperServicio lo dejó a null a propósito.' },
+  { l: 3, v: { entity: 'TareaEntityJdbc[idTarea=null, nombreTarea=Leer el tema]' }, t: 'El mapper copia los dos valores a la entidad JDBC. Solo cambian los nombres de los campos.' },
+  { l: 5, v: { conexión: 'prestada por el pool (Hikari, máximo 1)', SQL: 'INSERT INTO tareas_jdbc (titulo) VALUES (?) RETURNING id' }, t: 'JdbcTemplate pide una conexión al DataSource que montó Spring Boot con los datos de application.properties y prepara la sentencia.' },
+  { l: 6, v: { '?1': '"Leer el tema"' }, t: 'Asigna el título al único ? y lanza la sentencia. Con RETURNING, SQLite inserta la fila y además devuelve un resultado de una fila y una columna: el id nuevo.' },
+  { l: 6, v: { id: '4', conexión: 'devuelta al pool' }, t: 'queryForObject lee esa fila, convierte la columna a Long y cierra lo que abrió. Aquí es seguro usarlo: un INSERT con RETURNING siempre devuelve exactamente una fila.' },
+  { l: 7, v: { 'return': 'Tarea[identificador=4, nombre=Leer el tema]' }, t: 'Se monta otra entidad con el id que dio SQLite y el mapper la pasa a dominio. El controlador usará ese 4 para la cabecera Location.' },
+]}>
+
+```java
+@Override
+public Tarea create(Tarea tarea) {
+    TareaEntityJdbc entity = TareaMapperJdbc.toEntity(tarea);
+    // RETURNING id devuelve el id que acaba de generar SQLite en la misma sentencia
+    Long id = jdbc.queryForObject("INSERT INTO tareas_jdbc (titulo) VALUES (?) RETURNING id",
+            Long.class, entity.nombreTarea());
+    return TareaMapperJdbc.toDomain(new TareaEntityJdbc(id, entity.nombreTarea()));
+}
+```
+
+</Fragmento>
+
+Para leer, el `RowMapper` es una lambda que pasa cada fila a `TareaEntityJdbc`. En `findById` se usa `query` + `findFirst` y no `queryForObject`, porque un id que no existe daría una excepción en lugar de un `Optional` vacío. `update` y `delete` comparan las filas afectadas con 1:
+
+<Fragmento archivo="TareaRepositoryJdbc.java" ejercicio="API multi-almacenamiento" ruta="api-tareas-multi-almacenamiento-AlejandroDonateGarcia/src/main/java/aula/tareas/repository/TareaRepositoryJdbc.java">
+
+```java
+private static final RowMapper<TareaEntityJdbc> ROW_MAPPER =
+        (rs, numFila) -> new TareaEntityJdbc(rs.getLong("id"), rs.getString("titulo"));
+
+@Override
+public Optional<Tarea> update(Tarea tarea) {
+    TareaEntityJdbc entity = TareaMapperJdbc.toEntity(tarea);
+    // el id va el último porque es el ? del WHERE
+    int filas = jdbc.update("UPDATE tareas_jdbc SET titulo = ? WHERE id = ?",
+            entity.nombreTarea(), entity.idTarea());
+    return filas == 1 ? Optional.of(tarea) : Optional.empty();
+}
+```
+
+</Fragmento>
+
+</Paso>
+<Paso titulo="5. Spring Data JPA">
+
+El repositorio JPA es una interfaz vacía. Con eso Spring ya sabe la entidad y el tipo de su id, y genera el CRUD:
+
+<Fragmento archivo="ITareaRepositoryJpa.java" ejercicio="API multi-almacenamiento" ruta="api-tareas-multi-almacenamiento-AlejandroDonateGarcia/src/main/java/aula/tareas/repository/ITareaRepositoryJpa.java">
+
+```java
+public interface ITareaRepositoryJpa extends JpaRepository<TareaEntityOrm, Long> {
+}
+```
+
+</Fragmento>
+
+No se inyecta directamente en el servicio: `TareaRepositoryOrm` lo envuelve para cumplir `ITareaRepository` y hacer las conversiones, igual que los otros cuatro. La única trampa está en `save`, que sirve para insertar y para actualizar. Si el id es `null`, hace un `INSERT`. Si trae id, intenta actualizar esa fila, y si no existe tampoco devuelve nada vacío: según la versión de Hibernate, inserta una tarea nueva o lanza una excepción. Por eso se comprueba antes con `existsById`:
+
+<Fragmento archivo="TareaRepositoryOrm.java" ejercicio="API multi-almacenamiento" ruta="api-tareas-multi-almacenamiento-AlejandroDonateGarcia/src/main/java/aula/tareas/repository/TareaRepositoryOrm.java">
+
+```java
+@Override
+public Tarea create(Tarea tarea) {
+    // con id null, save hace un INSERT y devuelve la entidad con el id generado
+    TareaEntityOrm entity = jpa.save(TareaMapperOrm.toEntity(tarea));
+    return TareaMapperOrm.toDomain(entity);
+}
+
+@Override
+public Optional<Tarea> update(Tarea tarea) {
+    // sin esta comprobación, save insertaría una tarea nueva si el id no existe
+    if (!jpa.existsById(tarea.identificador())) {
+        return Optional.empty();
+    }
+    TareaEntityOrm entity = jpa.save(TareaMapperOrm.toEntity(tarea));
+    return Optional.of(TareaMapperOrm.toDomain(entity));
+}
+```
+
+</Fragmento>
+
+Frente al `ClienteDao` de la UT3, no hay `EntityManagerFactory`, ni `begin`/`commit`, ni `rollback`: cada método de `JpaRepository` abre y cierra su propia transacción. La conexión es la misma de JDBC, configurada una sola vez en `application.properties`, con `ddl-auto=none` para que Hibernate no toque las tablas que ya existen.
+
+</Paso>
+</Pasos>
+
+### Errores típicos
+
+- **Un `@Qualifier` con un nombre que no existe.** La aplicación no arranca y avisa de que no hay ningún bean que encaje. El nombre por defecto es el de la clase con la primera letra en minúscula: `tareaServiceOrm`, no `TareaServiceOrm`.
+- **Usar el id del cuerpo.** En el POST lo pone el almacenamiento y en el PUT manda la URL. Si se copiara el del JSON, un cliente podría pisar otra tarea o crear ids repetidos en los ficheros.
+- **`save` para actualizar sin comprobar.** Un PUT a un id inexistente tiene que dar 404, no crear una tarea ni acabar en 500.
+- **`queryForObject` para buscar por id.** Si no hay fila lanza `EmptyResultDataAccessException` y el cliente recibe un 500 en lugar de un 404.
+- **Leer un fichero vacío con Jackson.** Falla, porque no hay ningún documento que leer. Por eso los repositorios comprueban `length() == 0` y devuelven una lista vacía.
+- **DELETE que devuelve la tarea o un 200.** El contrato pide 204 sin cuerpo: `ResponseEntity<Void>` y `noContent().build()`.
+- **El puerto 8080 ocupado.** Queda una ejecución anterior viva. Se para con Ctrl+C o con Stop en el IDE; si no, se busca el proceso con `lsof -nP -iTCP:8080 -sTCP:LISTEN` y se le manda `kill -TERM`. `kill -9` solo como último recurso, porque corta escrituras a medias.
+
+### Prácticas de clase
+
+- **API multi-almacenamiento.** Cinco recorridos con controlador, servicio y repositorio propios, tres capas de modelos con sus mappers y 25 operaciones documentadas en Swagger. [Ver en GitHub](https://github.com/alejandroDonGar/Acceso-a-Datos-2026---2027/tree/main/api-tareas-multi-almacenamiento-AlejandroDonateGarcia)
+
+### Repaso rápido
+
+<details>
+<summary>¿Por qué hacen falta `@Qualifier` en esta práctica y no en la de películas?</summary>
+
+Porque aquí hay cinco beans de `ITareaRepository` y cinco de `ITareaService`. En películas solo había una implementación de cada interfaz, y Spring no tenía que elegir.
+
+</details>
+<details>
+<summary>¿Quién decide el id de una tarea nueva en cada almacenamiento?</summary>
+
+En CSV, JSON y XML, Java: el mayor guardado más uno. En las dos tablas, SQLite con `AUTOINCREMENT`; JDBC lo recibe con `RETURNING id` y JPA lo copia en la entidad al hacer `save`.
+
+</details>
+<details>
+<summary>¿Qué mappers intervienen en un `POST /api/xml/tareas`?</summary>
+
+Tres: `TareaMapperServicio.toDomain` (petición → dominio), `TareaMapperXml` con `toEntity` y `toDomain` (al escribir y al releer el fichero) y `TareaMapperApi.toResponse` (dominio → JSON de respuesta).
+
+</details>
+<details>
+<summary>¿Qué código responde un `POST` con un título de solo espacios? ¿Llega a ejecutarse el servicio?</summary>
+
+400. `@NotBlank` rechaza el texto con solo espacios y, como el cuerpo lleva `@Valid`, Spring corta la petición antes de llamar al método del controlador.
+
+</details>
+<details>
+<summary>¿Qué escribe Spring Data JPA por nosotros y qué no?</summary>
+
+La implementación de `findAll`, `findById`, `save`, `existsById`, `deleteById` y la transacción de cada uno. La entidad, el mapper y la regla de no actualizar lo que no existe siguen siendo nuestros.
+
+</details>
+
+### Lo que viene
+
+La ruta de CodeLearn sigue con temas que todavía no hemos hecho en clase: Tomcat embebido y empaquetado en JAR (lecciones 46 a 52), PostgreSQL con transacciones y más Spring Data JPA (60 a 67), configuración por entornos (68 a 72), Spring Security (79 a 82) y Docker con CI/CD (88 a 99).
+
+### Fuentes
+
+1. [CodeLearn, lección 59: Spring JDBC, JPA y Spring Data JPA](https://codelearnacademy.github.io/spring/leccion59/)
+2. [Documentación de Spring Data JPA: repositorios](https://docs.spring.io/spring-data/jpa/reference/repositories/core-concepts.html) y [cómo decide `save` si una entidad es nueva](https://docs.spring.io/spring-data/jpa/reference/jpa/entity-persistence.html)
+3. [Documentación de Spring Framework: `JdbcTemplate`](https://docs.spring.io/spring-framework/reference/data-access/jdbc/core.html)
+4. [Documentación de Spring Framework: validación en los controladores](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-validation.html)
+5. [Documentación de Spring Framework: construir URI como la de `Location`](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-uri-building.html)
+6. [Documentación de Spring Boot: bases de datos SQL y `DataSource`](https://docs.spring.io/spring-boot/reference/data/sql.html)
+7. [Artículos de Spring y Spring Boot en Medium (@techphile)](https://medium.com/@techphile)

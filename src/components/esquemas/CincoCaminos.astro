@@ -1,0 +1,48 @@
+---
+// La misma alta (POST con un título) por los cinco recorridos de la API multi-almacenamiento.
+import Esquema from '../Esquema.astro';
+const caminos = [
+  { ruta: '/api/csv/tareas', srv: 'TareaServiceCsv', repo: 'TareaRepositoryCsv', como: 'Commons CSV', donde: 'data/tarea.csv', id: 'id = el mayor + 1' },
+  { ruta: '/api/json/tareas', srv: 'TareaServiceJson', repo: 'TareaRepositoryJson', como: 'Jackson JsonMapper', donde: 'data/tarea.json', id: 'id = el mayor + 1' },
+  { ruta: '/api/xml/tareas', srv: 'TareaServiceXml', repo: 'TareaRepositoryXml', como: 'XmlMapper + RepositorioTareaFichero', donde: 'data/tarea.xml', id: 'id = el mayor + 1' },
+  { ruta: '/api/jdbc/tareas', srv: 'TareaServiceJdbc', repo: 'TareaRepositoryJdbc', como: 'JdbcTemplate + SQL', donde: 'tabla tareas_jdbc', id: 'id con RETURNING id' },
+  { ruta: '/api/orm/tareas', srv: 'TareaServiceOrm', repo: 'TareaRepositoryOrm', como: 'ITareaRepositoryJpa (save)', donde: 'tabla tareas_orm', id: 'id con IDENTITY' },
+];
+const fila = 64;
+const alto = 52;
+const y = (i: number) => 20 + i * fila;
+const centro = 20 + (caminos.length * fila - (fila - alto)) / 2;
+const cols = [
+  { x: 250, w: 230 },
+  { x: 530, w: 260 },
+  { x: 840, w: 190 },
+];
+---
+<Esquema titulo="Una alta por los cinco caminos" ancho={1040} alto={360}
+  descripcion="A la izquierda, la petición POST con el cuerpo titulo. De ella salen cinco flechas, una por almacenamiento, y cada fila tiene tres cajas: controlador y servicio, repositorio, y dónde queda guardada la tarea. CSV: TareaServiceCsv, TareaRepositoryCsv con Commons CSV, data/tarea.csv, id igual al mayor más uno. JSON: TareaServiceJson, TareaRepositoryJson con Jackson, data/tarea.json, id igual al mayor más uno. XML: TareaServiceXml, TareaRepositoryXml con XmlMapper y la clase abstracta RepositorioTareaFichero, data/tarea.xml, id igual al mayor más uno. JDBC: TareaServiceJdbc, TareaRepositoryJdbc con JdbcTemplate, tabla tareas_jdbc, id devuelto por RETURNING id. ORM: TareaServiceOrm, TareaRepositoryOrm con ITareaRepositoryJpa, tabla tareas_orm, id generado con IDENTITY."
+  pie="El controlador y el servicio son casi iguales en las cinco filas: solo cambian la ruta y el @Qualifier. Lo que cambia de verdad es el repositorio y quién decide el id nuevo: en los ficheros lo calcula Java; en las tablas, SQLite. A la vuelta, las cinco filas responden igual: 201, la tarea en JSON y la cabecera Location.">
+  <rect x="10" y={centro - 60} width="190" height="120" rx="8" class="caja-acento" />
+  <text x="24" y={centro - 32} class="t-titulo">POST</text>
+  <text x="24" y={centro - 10} class="t-suave">{'/api/{almacén}/tareas'}</text>
+  <text x="24" y={centro + 16}>{'{"titulo": "Leer"}'}</text>
+  <text x="24" y={centro + 40} class="t-suave">TareaRequest</text>
+  {caminos.map((c, i) => (
+    <g>
+      <path d={`M200 ${centro} C 225 ${centro}, 225 ${y(i) + alto / 2}, ${cols[0].x - 4} ${y(i) + alto / 2}`} class="trazo con-flecha" />
+      <rect x={cols[0].x} y={y(i)} width={cols[0].w} height={alto} rx="8" class="caja" />
+      <text x={cols[0].x + 12} y={y(i) + 22} class="t-bloque">{c.ruta}</text>
+      <text x={cols[0].x + 12} y={y(i) + 41} class="t-suave">{c.srv}</text>
+      <path d={`M${cols[0].x + cols[0].w + 3} ${y(i) + alto / 2} H${cols[1].x - 4}`} class="trazo con-flecha" />
+      <rect x={cols[1].x} y={y(i)} width={cols[1].w} height={alto} rx="8" class="caja" />
+      <text x={cols[1].x + 12} y={y(i) + 22} class="t-bloque">{c.repo}</text>
+      <text x={cols[1].x + 12} y={y(i) + 41} class="t-suave">{c.como}</text>
+      <path d={`M${cols[1].x + cols[1].w + 3} ${y(i) + alto / 2} H${cols[2].x - 4}`} class="trazo con-flecha" />
+      <rect x={cols[2].x} y={y(i)} width={cols[2].w} height={alto} rx="8" class={i < 3 ? 'caja' : 'caja-acento'} />
+      <text x={cols[2].x + 12} y={y(i) + 22} class="t-bloque">{c.donde}</text>
+      <text x={cols[2].x + 12} y={y(i) + 41} class="t-suave">{c.id}</text>
+    </g>
+  ))}
+  <text x={cols[0].x} y="348" class="t-suave">controlador + servicio</text>
+  <text x={cols[1].x} y="348" class="t-suave">repositorio</text>
+  <text x={cols[2].x} y="348" class="t-suave">almacenamiento</text>
+</Esquema>
