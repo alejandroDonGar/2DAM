@@ -1,0 +1,31 @@
+---
+import Esquema from '../Esquema.astro';
+// Las llamadas de un cliente y un servidor TCP en orden de tiempo, y qué viaja entre ellos
+type Fila = { c?: string; s?: string; flecha?: 'der' | 'izq'; e?: string };
+const filas: Fila[] = [
+  { s: 'socket() · bind() · listen()' },
+  { c: 'socket()', s: 'accept()  ← bloqueado' },
+  { c: 'connect((ip, 4444))', s: 'accept() devuelve (conexion, addr)', flecha: 'der', e: 'SYN · SYN-ACK · ACK' },
+  { c: 'sendall(mensaje)', s: 'conexion.recv(1024)', flecha: 'der', e: 'datos' },
+  { c: 'recv(1024)', s: 'conexion.sendall(respuesta)', flecha: 'izq', e: 'datos' },
+  { c: 'close()', s: 'recv() devuelve b"" · close()', flecha: 'der', e: 'FIN' },
+];
+const y = (i: number) => 52 + i * 48;
+---
+<Esquema titulo="Cliente y servidor TCP, llamada a llamada" alto={y(filas.length) + 6}
+  descripcion="Dos columnas en orden de tiempo. El servidor hace socket, bind y listen y se bloquea en accept. El cliente hace socket y connect; el connect manda el saludo SYN, SYN-ACK, ACK y entonces accept devuelve la conexión. El cliente envía con sendall y el servidor lo lee con recv; el servidor contesta con sendall y el cliente lo lee con recv. Al final el cliente cierra, viaja un FIN y el recv del servidor devuelve bytes vacíos."
+  pie="Cada flecha desbloquea una llamada del otro lado: el connect despierta al accept, cada sendall despierta un recv y el FIN hace que recv devuelva bytes vacíos.">
+  <text x="135" y="26" text-anchor="middle" class="t-titulo">Cliente</text>
+  <text x="585" y="26" text-anchor="middle" class="t-titulo">Servidor</text>
+  {filas.map((f, i) => (
+    <g>
+      {f.c && <rect x="20" y={y(i) - 17} width="230" height="34" rx="6" class="caja" />}
+      {f.c && <text x="135" y={y(i) + 5} text-anchor="middle">{f.c}</text>}
+      {f.s && <rect x="470" y={y(i) - 17} width="230" height="34" rx="6" class={f.flecha ? 'caja-acento' : 'caja'} />}
+      {f.s && <text x="585" y={y(i) + 5} text-anchor="middle">{f.s}</text>}
+      {f.flecha === 'der' && <path d={`M254 ${y(i)} H464`} class="trazo con-flecha" />}
+      {f.flecha === 'izq' && <path d={`M466 ${y(i)} H256`} class="trazo con-flecha" />}
+      {f.e && <text x="360" y={y(i) - 7} text-anchor="middle" class="t-suave">{f.e}</text>}
+    </g>
+  ))}
+</Esquema>

@@ -1,0 +1,889 @@
+---
+titulo: Procesos e hilos
+etiqueta: UT1
+orden: 1
+entrada: Cómo consigue un ordenador que varios programas avancen a la vez. De la CPU y el cambio de contexto a crear procesos con fork, lanzar hilos y ponerlos de acuerdo con Lock, Semaphore, Event y colas.
+cuando: 17 sep. a 26 oct.
+ejercicios: programa*.py, programaPing*.py, hilo*.py, diez_hilos.py, esperando*.py, realizado*.py, cerrando.py, semaforo.py, 10pings*.py y queueQueue.py
+---
+import Fragmento from '../../../components/Fragmento.astro';
+import Pasos from '../../../components/Pasos.astro';
+import Paso from '../../../components/Paso.astro';
+import Puzle from '../../../components/Puzle.astro';
+import Secuencia from '../../../components/esquemas/Secuencia.astro';
+import { REPO_PSP } from '../../../data/asignaturas';
+
+## La CPU y la concurrencia
+
+### Qué se ve
+
+Antes de programar nada hay que entender qué hace la máquina cuando «ejecuta varios programas a la vez». Este tema repasa cómo está hecha una CPU, qué registros importan, cómo el sistema operativo pausa un programa para dar paso a otro y la diferencia entre concurrencia y paralelismo.
+
+### Conceptos
+
+Casi todos los ordenadores siguen la <mark>arquitectura Von Neumann</mark>: una CPU, una memoria principal donde están a la vez las instrucciones y los datos, y los dispositivos de entrada y salida (teclado, disco, red), todo unido por buses. Como instrucciones y datos viajan por el mismo camino, la CPU no puede traer las dos cosas a la vez. A ese atasco se le llama el *cuello de botella de Von Neumann*.
+
+Dentro de la CPU hay tres registros que salen todo el rato en la asignatura:
+
+| Registro | Qué guarda |
+|---|---|
+| **PC** (contador de programa) | La dirección de la **siguiente** instrucción. Avanza solo después de cada una |
+| **RI** (registro de instrucción) | La instrucción que se está ejecutando **ahora** |
+| **SP** (puntero de pila) | La cima de la **pila**, la zona donde se guardan datos temporales. La pila es LIFO: lo último que entra es lo primero que sale, como una pila de platos |
+
+Para ir más deprisa se añadieron dos cosas. La <mark>caché</mark> es una memoria pequeña y muy rápida dentro de la CPU donde se copian los trozos de memoria que se están usando. Hay tres niveles: L1 y L2 son de cada núcleo y L3 se comparte entre varios. La L1 está partida en instrucciones (L1i) y datos (L1d) con buses separados, así que por dentro la CPU puede traer las dos cosas a la vez. Lo segundo fueron los **núcleos**: varias unidades de proceso en el mismo chip, cada una con su propio programa. `lscpu` lo enseña todo. En el equipo de clase salían 6 núcleos con 2 hilos cada uno: 12 CPU lógicas.
+
+Ahora el problema. Si hay dos programas en memoria y una sola CPU, ¿cómo avanzan los dos? Si saltamos del programa 1 al 2 sin más, el 2 machaca los registros que estaba usando el 1, y al volver el 1 seguiría con datos ajenos. La solución es el <mark>cambio de contexto</mark>:
+
+<Secuencia titulo="El cambio de contexto" descripcion="Cuatro pasos en fila: guardar los registros y el PC del programa 1, apuntar de quién son, cargar y ejecutar el programa 2 un rato, y restaurar los registros del programa 1 para que siga donde lo dejó." pie="El sistema lo hace miles de veces por segundo: por eso parece que los dos programas corren a la vez." pasos={[
+  ['Guardar', 'registros y PC del 1'],
+  ['Apuntar', 'ese contexto es del 1'],
+  ['Ejecutar', 'el programa 2 un rato'],
+  ['Restaurar', 'el 1 sigue donde iba'],
+]} />
+
+Toda esa información la guarda el sistema operativo en el <mark>PCB</mark> (*Process Control Block*) de cada proceso: su PID, su estado, los registros guardados, el PC y qué memoria ocupa. La memoria de un proceso tiene varias zonas: código (al que apunta el PC), datos, variables globales y la pila (a la que apunta el SP). El PCB sale otra vez en los dos temas siguientes: `fork` lo copia y un hilo reparte varios PC dentro del mismo PCB.
+
+Con esto se distinguen dos palabras que se confunden mucho:
+
+| | Concurrencia | Paralelismo |
+|---|---|---|
+| Qué es | Varios procesos avanzan **turnándose** | Varios procesos se ejecutan **en el mismo instante** |
+| Núcleos | Basta **uno** | Hacen falta **dos o más** |
+| Cómo | Cambios de contexto muy rápidos | Cada uno en su núcleo |
+
+Un ordenador con 12 CPU lógicas ejecuta como mucho 12 cosas en paralelo, pero puede tener cientos de procesos concurrentes. `ps aux | wc -l` lo demuestra.
+
+Para terminar, un detalle de números que salió en clase: con **n bits** caben **2ⁿ** valores. Con 8 bits hay 256 instrucciones posibles, y con direcciones de 32 bits se llega a unos 4 mil millones de posiciones, 4 GiB. Por eso un sistema de 32 bits no podía usar más de 4 GB de RAM.
+
+### Código paso a paso
+
+Aquí todavía no hay Python, solo órdenes para mirar la máquina:
+
+```bash
+lscpu                  # arquitectura, núcleos, hilos por núcleo y cachés
+ps aux | wc -l         # cuántos procesos hay ahora mismo (cientos)
+top                    # procesos en directo, ordenados por CPU (se sale con q)
+```
+
+Fíjate en `CPU(s)`, `Thread(s) per core` y `Core(s) per socket` de `lscpu`: CPU lógicas = núcleos × hilos por núcleo.
+
+### Errores típicos
+
+- **Confundir núcleos con procesos.** 12 CPU lógicas no significan «12 procesos como máximo», sino 12 a la vez **de verdad**. Concurrentes puede haber muchísimos más.
+- **Pensar que dos hilos de un núcleo valen lo mismo que dos núcleos.** Comparten las piezas del núcleo: rinden más que uno solo, pero menos que dos completos.
+- **Decir que la pila es FIFO.** Es LIFO. FIFO es la cola, que sale al final de la unidad.
+- **Creer que la d de L1d es de «direcciones».** Es de *data*, datos.
+
+### Prácticas de clase
+
+Las primeras clases fueron de pizarra: el ejemplo de dos programas en las direcciones 1000 y 2000 que se pisan los registros a y b, y cómo se arregla guardando el contexto en la pila. En el ordenador, `lscpu` en un AMD Ryzen 5 PRO 4650G para leer núcleos, hilos y cachés.
+
+### Repaso rápido
+
+<details>
+<summary>¿Qué guarda el PC y qué guarda el RI?</summary>
+
+El PC guarda la dirección de la siguiente instrucción. El RI guarda la instrucción que se está ejecutando ahora. La CPU trae la instrucción a la que apunta el PC, la copia en el RI y la ejecuta.
+
+</details>
+<details>
+<summary>¿Puede haber concurrencia con un solo núcleo? ¿Y paralelismo?</summary>
+
+Concurrencia sí: los procesos se turnan con cambios de contexto. Paralelismo no: para ejecutar dos cosas en el mismo instante hacen falta al menos dos núcleos.
+
+</details>
+<details>
+<summary>¿Para qué sirve el PCB?</summary>
+
+Es la ficha que el sistema operativo guarda de cada proceso: PID, estado, registros y PC guardados, memoria que ocupa. Sin ella no podría pausar un proceso y retomarlo después en el mismo punto.
+
+</details>
+
+### Fuentes
+
+- [lscpu(1), manual de Linux](https://man7.org/linux/man-pages/man1/lscpu.1.html)
+- [top(1), manual de Linux](https://man7.org/linux/man-pages/man1/top.1.html)
+- Apuntes de clase del 17/09 y libro de referencia de la asignatura, *Programación de Servicios y Procesos en Python*.
+
+## Procesos en Linux y en Python
+
+### Qué se ve
+
+Cómo se miran los procesos de un sistema Linux y cómo se crean desde Python. Un proceso se clona con `os.fork()`, el padre espera al hijo con `os.wait()` y se lanzan programas externos con `subprocess.run()`. Al final, diez pings en fila frente a diez pings a la vez.
+
+### Conceptos
+
+Un <mark>proceso</mark> es un programa en ejecución: el código más todo lo que el sistema necesita para llevarlo (su PCB, su memoria, sus ficheros abiertos). Cada uno tiene un **PID** único y un **PPID**, el PID del proceso que lo creó, su padre.
+
+Para mirarlos:
+
+| Orden | Qué enseña |
+|---|---|
+| `top` | Los procesos en directo |
+| `ps aux` | Una foto fija de todos: usuario, PID, `%CPU`, `%MEM`, memoria virtual (`VSZ`) y real (`RSS`), estado (`STAT`) y orden que lo lanzó |
+| `ps -efl` | Más columnas: el PPID, la prioridad (`PRI`) y el valor *nice* (`NI`) |
+| `ps -u alejandro` / `ps -p 1234` | Los de un usuario o un PID concreto |
+
+El estado más útil de leer es `STAT`: `R` ejecutándose o listo, `S` dormido esperando algo, `D` esperando al disco, `T` parado y `Z` <mark>zombie</mark>. Un zombie es un hijo que ya terminó pero cuyo padre todavía no ha recogido su código de salida.
+
+La prioridad funciona al revés de lo que parece: **cuanto más bajo el `PRI`, más prioridad**. El *nice* va de -20 (más prioridad) a 19 (menos) y se suma a la prioridad. `nice -n 10 python3 programa.py` lanza un programa con menos prioridad y `renice` cambia la de uno que ya corre. Para bajar de 0 hace falta `sudo`.
+
+#### fork: clonar el proceso
+
+<mark>`os.fork()`</mark> pide al sistema que **copie el proceso actual**. Copia el PCB y le da memoria nueva al hijo. A partir de esa línea hay dos procesos ejecutando el mismo código, y cada uno sabe quién es por lo que devuelve `fork()`:
+
+| Proceso | Valor devuelto |
+|---|---|
+| Hijo | `0` |
+| Padre | El PID del hijo (mayor que 0) |
+| Si falla | Lanza `OSError` |
+
+`os.getpid()` da el PID propio y `os.getppid()` el del padre. Como son dos procesos, **el orden de lo que imprimen no está garantizado**: decide el planificador. Y cada uno tiene **su propia copia** de las variables. Si el hijo cambia una variable, el padre no se entera.
+
+`fork` y `wait` solo existen en Linux y macOS. En Windows hay que ejecutar estos programas en WSL.
+
+#### wait y el código de salida
+
+`time.sleep()` en el padre hace muy probable que el hijo acabe antes, pero no lo asegura. Lo correcto es <mark>`os.wait()`</mark>: el padre se bloquea hasta que termina **un** hijo y recibe una tupla `(pid, status)`. El hijo dice cómo le ha ido con `sys.exit(n)`: por convenio `0` es que todo fue bien y cualquier otro número, un error. `status` llega codificado (un `exit(5)` vale 1280), y `os.waitstatus_to_exitcode(status)` lo convierte en el 5 real. En la terminal, `echo $?` enseña el código del último programa.
+
+`wait()` sirve para dos cosas: **sincronizar** (el padre no sigue hasta que el hijo acaba) y **evitar zombies** (al recoger el código, el sistema puede borrar al hijo de la tabla de procesos). Con varios hijos, cada `wait()` recoge uno. Para esperar a uno concreto está `os.waitpid(pid, 0)`.
+
+#### subprocess: lanzar otro programa
+
+<mark>`subprocess.run([...])`</mark> ejecuta un programa del sistema, como `ping`, y **espera** a que termine. La orden se pasa como lista, con el programa primero y un elemento por argumento: `["ping", "-c", "1", "8.8.8.8"]`. Devuelve un objeto con `returncode`. Con `capture_output=True, text=True` se puede leer además lo que el programa escribió en `stdout`.
+
+Juntando las piezas sale la idea de la unidad. Diez pings con `subprocess.run` uno detrás de otro tardan **la suma** de los diez. Si el padre crea diez hijos con `fork` y cada uno lanza su ping, se hacen **a la vez** y tardan más o menos lo que uno. Mientras un proceso espera la respuesta de la red, otro aprovecha la CPU.
+
+### Código paso a paso
+
+Un `fork` con su `wait`. Pulsa «Depurar» para seguir a los dos procesos:
+
+<Fragmento archivo="programa3.py" ejercicio="Unidad 1" ruta="Unidad-1/programa3.py" repo={REPO_PSP} depurar={[
+  { l: 3, v: { 'pid (padre)': '5124', 'pid (hijo)': '0' }, t: 'fork() clona el proceso. Ahora hay dos: el padre (PID 5123) recibe el PID del hijo, 5124; el hijo recibe 0.' },
+  { l: 5, t: 'Los dos comprueban la condición. En el hijo pid vale 0 y entra en el if; en el padre vale 5124 y va al else.' },
+  { l: 9, t: 'El padre llega a os.wait() y se bloquea (estado S en ps). No sigue hasta que termine un hijo.' },
+  { l: 6, t: 'Mientras, el hijo imprime su PID: 5124.' },
+  { l: 7, v: { 'pid (hijo)': null }, t: 'sys.exit(5) termina el hijo con código 5. El sistema avisa al padre.' },
+  { l: 9, v: { 'pid (padre)': '5124', status: '1280' }, t: 'wait() devuelve la tupla (5124, 1280). status lleva el código dentro, codificado: 5 × 256.' },
+  { l: 10, v: { codigo: '5' }, t: 'waitstatus_to_exitcode descodifica el estado: 5.' },
+  { l: 11, t: 'El padre imprime el último, siempre: con wait el orden sí está garantizado.' },
+]}>
+
+```python
+import os, sys
+
+pid = os.fork()
+
+if pid == 0:
+    print(f"Hijo: mi PID es {os.getpid()}")
+    sys.exit(5)
+else:
+    pid, status = os.wait()
+    codigo = os.waitstatus_to_exitcode(status)
+    print(f"Mi hijo {pid} terminó con código {codigo}")
+```
+
+</Fragmento>
+
+Diez pings a la vez con diez hijos. El `sys.exit()` del hijo es imprescindible:
+
+<Fragmento archivo="programaPing2.py" ejercicio="Unidad 1" ruta="Unidad-1/programaPing2.py" repo={REPO_PSP}>
+
+```python
+import os, subprocess, time, sys
+
+ahora = time.time()
+
+for i in range(10):
+    pid = os.fork()                 # el padre crea un hijo y vuelve al bucle
+    if pid == 0:                    # solo entran los hijos
+        subprocess.run(["ping", "-c", "2", "-i", "2", "8.8.8.8"])
+        sys.exit()                  # sin esto, el hijo seguiría el bucle creando más procesos
+
+for i in range(10):
+    os.wait()                       # recoger a los 10 hijos: nada de zombies
+
+print(time.time() - ahora)          # parecido a un solo ping, no a la suma de diez
+```
+
+</Fragmento>
+
+Aquí la cadena es padre → hijo → nieto: el hijo lanza `ping` con `subprocess.run`, así que `ping` es el nieto del programa original.
+
+### Errores típicos
+
+- **Olvidar `sys.exit()` en el hijo dentro de un bucle.** El hijo vuelve al `for` y crea sus propios hijos: una «bomba fork» que llena la tabla de procesos.
+- **Escribir `os.getPid()` o `os.getppid` sin paréntesis.** Python distingue mayúsculas, y sin `()` no se llama a la función: se imprime algo como `<built-in function getppid>`.
+- **Usar `${}` dentro de un f-string**, como en `programa4.py`: `f"a = ${a}"`. El `$` sale tal cual en pantalla. En Python solo van las llaves: `f"a = {a}"`.
+- **Fiarse de `sleep` para ordenar procesos.** Lo hace probable, no seguro. Para esperar se usa `wait()`.
+- **No hacer `wait()`.** Los hijos terminados se quedan como zombies (`Z`, `<defunct>`) mientras viva el padre.
+- **Esperar que el hijo vea los cambios del padre.** Tras el `fork` cada uno tiene su copia de las variables.
+- **Juntar opción y valor en un solo elemento:** `"-c 1"`. Muchas veces funciona, pero lo correcto es `"-c", "1"`, un elemento por argumento.
+
+### Prácticas de clase
+
+- `programa.py`, `programa2.py`, `programa4.py`: primeros `fork`, PID de padre e hijo y salidas intercaladas con bucles y `sleep` de distinto ritmo.
+- `programa3.py`: el hijo pide un nombre con `input()`, espera 5 s y termina con `sys.exit(5)`; el padre lo recoge con `wait()`.
+- `programaPing.py` y `programaPing2.py`: diez pings en fila frente a diez a la vez, midiendo con `time.time()`.
+
+### Repaso rápido
+
+<details>
+<summary>¿Qué devuelve `os.fork()` en el padre y en el hijo?</summary>
+
+En el hijo, 0. En el padre, el PID del hijo. Así cada uno sabe qué rama del `if` le toca.
+
+</details>
+<details>
+<summary>¿Por qué `status` no vale directamente 5 después de un `sys.exit(5)`?</summary>
+
+Porque el sistema guarda en ese número más información que el código de salida (por ejemplo, si el proceso murió por una señal). El código va codificado dentro, y `os.waitstatus_to_exitcode(status)` lo saca.
+
+</details>
+<details>
+<summary>¿Qué es un proceso zombie y cómo se evita?</summary>
+
+Un hijo que ya terminó pero cuyo padre no ha recogido su código. Ya no gasta CPU, pero ocupa un hueco en la tabla de procesos. Se evita haciendo `wait()` por cada hijo.
+
+</details>
+<details>
+<summary>¿Por qué diez pings con `fork` tardan casi lo mismo que uno?</summary>
+
+Porque casi todo el tiempo de un ping es esperar la respuesta de la red. Con diez procesos esas esperas se solapan; uno detrás de otro, se suman.
+
+</details>
+
+### Fuentes
+
+- [os: fork, wait, waitpid y waitstatus_to_exitcode, documentación de Python](https://docs.python.org/3/library/os.html#process-management)
+- [subprocess, documentación de Python](https://docs.python.org/3/library/subprocess.html)
+- [sys.exit, documentación de Python](https://docs.python.org/3/library/sys.html#sys.exit)
+- [ps(1)](https://man7.org/linux/man-pages/man1/ps.1.html) y [nice(1)](https://man7.org/linux/man-pages/man1/nice.1.html), manuales de Linux
+
+## Hilos
+
+### Qué se ve
+
+La alternativa ligera a `fork`: varios hilos dentro de un mismo proceso. Cómo se crean y se arrancan, cómo se espera a uno con `join()`, qué significa `daemon` y por qué la salida de dos hilos sale mezclada.
+
+### Conceptos
+
+Con `fork` se clona todo el proceso: PCB nuevo, memoria nueva, PID nuevo. Funciona, pero pesa, y padre e hijo no comparten nada. Un <mark>hilo</mark> (*thread*) es otra forma de hacer varias cosas a la vez: en vez de copiar el proceso, se le añade **otro PC** que apunta a otra función. Un proceso con tres PC es **un proceso con tres hilos**.
+
+| | Procesos (`fork`) | Hilos |
+|---|---|---|
+| Memoria | Cada uno su copia | **Compartida** |
+| PID | Uno por proceso | El mismo para todos |
+| Relación | Padre e hijo | No hay: es el mismo proceso |
+| Coste | Alto (se copia el PCB) | Bajo |
+| Orden | No garantizado | No garantizado |
+
+Lo que es del proceso se guarda una vez en el PCB: PID, PPID, usuario, privilegios y memoria. Lo de cada hilo va aparte: su **estado** y su «foto de la CPU», es decir, sus registros, su PC y **su propia pila**. Cada hilo necesita su pila porque cada uno va por una función distinta y tiene sus variables locales y sus direcciones de vuelta. A esa ficha de cada hilo se le suele llamar TCB (*Thread Control Block*). Cambiar de un hilo a otro del mismo proceso es más barato que cambiar de proceso, porque la memoria no cambia.
+
+#### Un apunte sobre la pila
+
+Cada llamada a una función apila un marco con sus variables locales y la **dirección de retorno**, el PC al que volver al acabar. En lenguajes como C, si se copian en un array más datos de los que caben, lo que sobra machaca lo que hay al lado, dirección de retorno incluida. Al hacer `return`, la CPU salta a donde digan esos datos. Es el <mark>desbordamiento de búfer</mark>, y si un atacante controla los datos, decide a dónde salta el programa. Python comprueba los límites (`IndexError`), y los sistemas añaden protecciones como los canarios en la pila o ASLR. Los hilos no nacen para evitar esto: se cuenta aquí porque ayuda a entender qué guarda la pila de cada hilo.
+
+#### threading.Thread, start y join
+
+En Python los hilos están en el módulo <mark>`threading`</mark>. `threading.Thread(target=funcion)` **crea** el hilo, pero todavía no corre. `t.start()` lo **arranca**. Ojo: se pasa la función **sin paréntesis**, porque `target=saludar()` la ejecutaría en el hilo principal y pasaría su resultado. Si la función tiene parámetros, van en `args`, que es una tupla: `args=(5,)`, con coma aunque sea un solo valor.
+
+Todo programa tiene ya un hilo, el **principal** (`MainThread`). `threading.current_thread().name` dice qué hilo está ejecutando esa línea y `t.name` el nombre de un hilo concreto (`Thread-1 (saludar)`). Cuando se crean muchos, lo normal es guardarlos en una **lista** para arrancarlos y esperarlos recorriéndola.
+
+`t.join()` **bloquea a quien lo llama** hasta que `t` termina. Es el `os.wait()` de los hilos. Sin `join` el orden no está garantizado: el principal puede imprimir «terminado» antes de que el otro hilo haya empezado.
+
+#### daemon
+
+Un proceso **no termina hasta que acaban todos sus hilos normales**, aunque el principal haya llegado al final del programa. Por eso un hilo bloqueado en un `input()` mantiene vivo el proceso. La propiedad <mark>`daemon`</mark> cambia eso:
+
+| `daemon` | Qué pasa cuando el resto ha terminado |
+|---|---|
+| `False` (por defecto) | El proceso lo espera |
+| `True` | El proceso termina y el hilo se corta en seco |
+
+Los daemon sirven para tareas de fondo que no deben retener el programa: vigilar algo, refrescar datos. `join()` espera igual sea daemon o no. `daemon` solo decide qué pasa si nadie hace `join`.
+
+#### Para ir más allá: el GIL
+
+En la versión normal de Python (CPython) hay un cerrojo interno, el **GIL**, que deja ejecutar código Python a un solo hilo cada vez. Para tareas que pasan casi todo el tiempo **esperando** (un ping, la red, el disco), los hilos van muy bien, porque mientras uno espera el GIL queda libre para otro. Para cálculo puro, los hilos no van más rápido. En ese caso se usan procesos (el módulo `multiprocessing`). Desde Python 3.13 existe una versión aparte sin GIL, primero experimental y desde 3.14 con soporte oficial, aunque no es la que se instala por defecto. En esta asignatura casi todo es de esperar (pings, sockets), así que los hilos son la herramienta adecuada.
+
+### Código paso a paso
+
+El primer hilo, de `hilo1.py`:
+
+<Fragmento archivo="hilo1.py" ejercicio="Unidad 1" ruta="Unidad-1/hilo1.py" repo={REPO_PSP}>
+
+```python
+import threading
+
+def saludando():
+    print("Hola, soy el hilo secundario")
+
+print("Soy el hilo principal")
+t = threading.Thread(target=saludando)   # sin paréntesis: se pasa la función, no se llama
+t.start()                                # desde aquí hay dos hilos en el mismo proceso
+print("Soy el hilo principal, después")  # puede salir antes o después del saludo
+```
+
+</Fragmento>
+
+Dos hilos escribiendo a la vez, de `hilo13.10.2026.py`. Cada `sleep(0.001)` cede el turno y las letras salen mezcladas:
+
+<Fragmento archivo="hilo13.10.2026.py" ejercicio="Unidad 1" ruta="Unidad-1/hilo13.10.2026.py" repo={REPO_PSP}>
+
+```python
+import threading, time
+
+def otro_hilo():
+    for i in range(1000):
+        time.sleep(0.001)
+        print("Y", end="", flush=True)   # flush: cada letra sale en el momento
+
+t = threading.Thread(target=otro_hilo)
+t.start()
+
+for i in range(1000):                    # el hilo principal
+    time.sleep(0.001)
+    print("x", end="", flush=True)
+
+print()                                  # el principal no espera: aún pueden salir Y después
+```
+
+</Fragmento>
+
+En clase salió algo como `xYxYYxxYxY…` y, después del salto de línea, unas cuantas `Y` pegadas al *prompt*. El principal acabó sus 1000 `x` antes de que el secundario terminara sus `Y`. Con `t.join()` antes del `print()` el salto saldría siempre al final, como en `esperandoTimeJoin.py`:
+
+<Fragmento archivo="esperandoTimeJoin.py" ejercicio="Unidad 1" ruta="Unidad-1/esperandoTimeJoin.py" repo={REPO_PSP}>
+
+```python
+import threading
+
+def hilo_secundario():
+    for i in range(1000):
+        print("Y", end="", flush=True)
+
+t = threading.Thread(target=hilo_secundario)
+t.start()
+
+for i in range(10):
+    print("X", end="", flush=True)
+
+t.join()                                     # el principal se para hasta que t termine
+print("El hilo secundario ya terminó, ¡ADIÓS!")   # siempre lo último
+```
+
+</Fragmento>
+
+Y un hilo daemon junto a uno normal, de `hilo14.10.2026.py`:
+
+<Fragmento archivo="hilo14.10.2026.py" ejercicio="Unidad 1" ruta="Unidad-1/hilo14.10.2026.py" repo={REPO_PSP}>
+
+```python
+t = threading.Thread(target=otro_hilo, daemon=True)   # daemon: no retiene al proceso
+t.start()
+
+for i in range(1000):                                 # el principal
+    time.sleep(0.001)
+    print(f"X={i}", end="", flush=True)
+
+t = threading.Thread(target=otro_hilo)                # normal: el proceso lo espera
+t.start()
+```
+
+</Fragmento>
+
+El segundo hilo siempre llega a `Y=999`. El daemon solo se cortaría si el principal y el resto terminaran antes que él. Para verlo, se baja el `range` del principal a 100.
+
+### Errores típicos
+
+- **`target=funcion()` con paréntesis.** La función se ejecuta en el hilo principal en ese momento, y el hilo recibe su resultado (normalmente `None`).
+- **`args=(5)` sin coma.** `(5)` es un número entre paréntesis, no una tupla. Lo correcto es `args=(5,)`.
+- **Llamar a `run()` en vez de `start()`.** `run()` ejecuta la función en el hilo actual, sin crear ninguno nuevo.
+- **Esperar un orden sin `join()`.** Igual que con procesos, el planificador decide.
+- **Pensar que `input()` en un hilo «para el programa».** Bloquea **ese** hilo. El principal sigue, pero el proceso no termina hasta que ese hilo acaba (`diez_hilos.py`).
+- **Confundir daemon con «se espera».** Es justo al revés: los daemon son los que **no** se esperan.
+
+### Prácticas de clase
+
+- `hilo1.py`: el primer hilo, con `sleep` en distintos sitios para forzar el orden.
+- `hilo13.10.2026.py`: `x` e `Y` intercaladas, hilos guardados en una lista y sus nombres.
+- `diez_hilos.py`: un hilo esperando un `input()` y diez que imprimen su nombre. El proceso sigue vivo en `ps aux` hasta que se escribe algo.
+- `hilo14.10.2026.py`: un hilo daemon y otro normal con contadores.
+- `esperando.py` y `esperandoTimeJoin.py`: el mismo programa sin `join` y con `join`.
+
+### Repaso rápido
+
+<details>
+<summary>¿Qué comparten los hilos de un proceso y qué tiene cada uno?</summary>
+
+Comparten el código, los datos y las variables globales (la memoria del proceso) y el PID. Cada uno tiene su estado, sus registros, su PC y su pila.
+
+</details>
+<details>
+<summary>¿Qué diferencia hay entre `t.join()` y `daemon=True`?</summary>
+
+`join()` hace que quien lo llama espere a que `t` acabe, en ese punto del código. `daemon` decide qué pasa al final: si es `True`, el proceso puede terminar sin esperar a ese hilo.
+
+</details>
+<details>
+<summary>¿Hilos o procesos para hacer cien pings a la vez?</summary>
+
+Hilos: son más baratos de crear y el trabajo es casi todo espera de red, así que el GIL no estorba. Para un cálculo pesado sin esperas convendrían procesos.
+
+</details>
+
+### Fuentes
+
+- [threading, documentación de Python](https://docs.python.org/3/library/threading.html)
+- [Python sin GIL (free-threading), documentación de Python](https://docs.python.org/3/howto/free-threading-python.html)
+- [multiprocessing, documentación de Python](https://docs.python.org/3/library/multiprocessing.html)
+
+## Sincronización: Lock, Semaphore y Event
+
+### Qué se ve
+
+Cuando varios hilos comparten memoria, pueden pisarse. Este tema explica la condición de carrera y la región crítica, y las tres herramientas de `threading` para poner orden: una llave (`Lock`), varias llaves (`Semaphore`) y una señal para todos (`Event`).
+
+### Conceptos
+
+El ejemplo que se usó en clase para motivarlo es un **servidor web**. El hilo principal escucha en el puerto TCP 80 y, por cada petición que llega, crea un hilo que prepara la respuesta y se la envía al cliente. Mientras, el principal vuelve a esperar. Muchos hilos a la vez sobre la misma memoria: hay que coordinarlos. Es justo el servidor que se monta en la UT2.
+
+#### Condición de carrera y región crítica
+
+Hay una <mark>condición de carrera</mark> cuando el resultado depende de **en qué momento** el sistema hace el cambio de contexto. En `realizado19.10.2026.py` dos hilos ejecutan una función que solo debería hacer el trabajo una vez:
+
+```python
+if not realizado:
+    realizado = True
+    print("Lo hice yo")
+```
+
+Casi siempre sale bien. Pero si el sistema saca a un hilo justo después del `if`, el otro también ve `False`, pone `True` e imprime. Al volver, el primero sigue **desde donde estaba**, ya pasado el `if`, e imprime también. «Lo hice yo» sale dos veces.
+
+Ese trozo de comprobar y marcar es una <mark>región crítica</mark>: código en el que solo debe estar un hilo a la vez, porque lee y cambia datos compartidos. Una suma como `dato += 1` también lo es: por dentro son tres pasos (leer, sumar, escribir), y si dos hilos leen el mismo valor, se pierde una suma.
+
+#### Lock: una sola llave
+
+Un <mark>`threading.Lock()`</mark> es una llave. `lock.acquire()` la pide; si la tiene otro, el hilo espera. `lock.release()` la devuelve y entra el siguiente, que no se elige. Lo habitual es escribirlo con `with lock:`, que la suelta sola al salir del bloque, incluso si salta una excepción. Si no, un error dentro dejaría la llave cogida y el resto de hilos esperando para siempre.
+
+| | `join()` | `Lock` |
+|---|---|---|
+| Quién espera | El que llama, normalmente el principal | Los hilos que quieren entrar |
+| A qué | A que termine un hilo concreto | A que se suelte la llave |
+| Para qué | Ordenar el final | Que dos hilos no toquen lo mismo a la vez |
+
+#### Semaphore: n llaves
+
+Un <mark>`threading.Semaphore(n)`</mark> es un lock con `n` llaves: entran hasta `n` hilos y el resto espera a que salga cualquiera. Tiene los mismos métodos y también admite `with`. `Semaphore(1)` se comporta como un `Lock`. Sirve para **limitar** el uso de algo que aguanta varios accesos pero no infinitos: atender `n` peticiones a la vez en un servidor, un *pool* de 10 conexiones a una base de datos, no saturar una API. Se elige **cuántos** entran, no **cuáles**.
+
+#### Event: una señal para todos
+
+Un <mark>`threading.Event()`</mark> es una bandera compartida que empieza en `False`. `evento.wait()` para al hilo mientras esté en `False`; `evento.set()` la pone a `True` y **todos** los que esperaban pasan a la vez; `evento.clear()` la vuelve a bajar; `evento.is_set()` pregunta sin esperar. El ejemplo de clase: los alumnos (hilos) esperan en la puerta y el profesor (el principal) los deja entrar a todos cuando el aula está limpia. Sirve para abrir la puerta a todos, no para controlar uno a uno quién entra. Eso lo hacen `Lock` y `Semaphore`.
+
+| Herramienta | Quién espera | A qué | Cuántos pasan |
+|---|---|---|---|
+| `t.join()` | El que llama | A que termine `t` | — |
+| `Lock()` | Los hilos | A la única llave | 1 |
+| `Semaphore(n)` | Los hilos | A alguna de las `n` llaves | Hasta `n` |
+| `Event()` | Los hilos en `wait()` | A un `set()` | Todos |
+
+#### Para ir más allá
+
+`threading` tiene otras dos piezas que no se vieron en clase. `Condition` combina un lock con «espera hasta que se cumpla algo» (`wait`/`notify`) y es la base de muchas colas. `concurrent.futures.ThreadPoolExecutor` reparte tareas entre un número fijo de hilos ya creados, que es lo que hace un servidor real en vez de crear un hilo por petición.
+
+### Código paso a paso
+
+La condición de carrera de `realizadoConNombreHilos19.10.2026.py`, en el caso con mala suerte. Pulsa «Depurar»:
+
+<Fragmento archivo="realizadoConNombreHilos19.10.2026.py" ejercicio="Unidad 1" ruta="Unidad-1/realizadoConNombreHilos19.10.2026.py" repo={REPO_PSP} depurar={[
+  { l: 3, v: { realizado: 'False' }, t: 'La variable global empieza en False.' },
+  { l: 13, v: { t: 'Thread-1 (trabajo), sin arrancar' }, t: 'Se crea el hilo, pero todavía no corre.' },
+  { l: 14, v: { t: 'Thread-1 (trabajo), listo' }, t: 'start(): desde aquí hay dos hilos que pueden ejecutar trabajo().' },
+  { l: 15, v: { 'en la CPU': 'MainThread' }, t: 'El principal llama también a trabajo().' },
+  { l: 7, t: 'MainThread comprueba: realizado es False, así que entra en el if…' },
+  { l: 7, v: { 'en la CPU': 'Thread-1' }, t: '…y justo ahí el sistema hace un cambio de contexto. Thread-1 comprueba y también ve False.' },
+  { l: 8, v: { realizado: 'True' }, t: 'Thread-1 marca el trabajo como hecho.' },
+  { l: 9, t: 'Thread-1 imprime «Lo hice yo que soy Thread-1 (trabajo)» y termina.' },
+  { l: 8, v: { 'en la CPU': 'MainThread' }, t: 'Vuelve MainThread al punto exacto donde lo dejaron: ya había pasado el if. Pone True otra vez.' },
+  { l: 9, t: 'MainThread imprime «Lo hice yo que soy MainThread». El trabajo se ha hecho dos veces: condición de carrera.' },
+]}>
+
+```python
+import threading
+
+realizado = False
+
+def trabajo():
+    global realizado
+    if not realizado:
+        realizado = True
+        print(f"Lo hice yo que soy {threading.current_thread().name}")
+    else:
+        print(f"Yo no pude que soy {threading.current_thread().name}")
+
+t = threading.Thread(target=trabajo)
+t.start()
+trabajo()
+```
+
+</Fragmento>
+
+Con un lock alrededor de la región crítica, ningún hilo puede quedarse a medias entre comprobar y marcar. Así lo hace `cerrando.py` con una suma:
+
+<Fragmento archivo="cerrando.py" ejercicio="Unidad 1" ruta="Unidad-1/cerrando.py" repo={REPO_PSP}>
+
+```python
+import threading
+
+dato = 0
+lock = threading.Lock()
+hilos = []
+
+def suma():
+    global dato
+    print(f"dato={dato} modificado por {threading.current_thread().name}")   # fuera del lock
+    with lock:          # leer, sumar y escribir sin que nadie se cuele
+        a = dato
+        a += 1
+        dato = a
+
+for i in range(3):
+    t = threading.Thread(target=suma)
+    t.start()
+    hilos.append(t)
+
+for t in hilos:
+    t.join()
+print(f"El hilo principal imprime {dato}")   # siempre 3
+```
+
+</Fragmento>
+
+En una de las ejecuciones de clase salió `dato=1` dos veces y aun así el final fue 3. El `print` está **fuera** del lock y puede leer un valor desfasado, pero la suma está dentro y nunca se pisa. En el original se usa `acquire()`/`release()`; `with lock:` hace lo mismo y es más seguro.
+
+### Errores típicos
+
+- **Proteger solo una parte de la región crítica.** Si el `if` queda fuera del lock y la asignación dentro, la carrera sigue ahí.
+- **`acquire()` sin `release()`** (o una excepción entre medias): los demás hilos esperan para siempre. Mejor `with lock:`.
+- **Usar `global` donde no hace falta.** Solo se necesita para **asignar** una variable global dentro de una función. Para leerla o llamar a sus métodos (`lock.acquire()`, `q.put()`), no.
+- **Creer que el comentario «operación de entrada/salida» del código va en la asignación.** Asignar una variable es escribir en memoria. La E/S es el `print`, que es lo que más favorece que el sistema saque al hilo.
+- **Usar `Event` para dejar pasar de uno en uno.** `set()` abre a todos. Para limitar, `Semaphore`.
+- **Contar mal los hilos.** `range(11)` crea 11 hilos, no 10.
+
+### Prácticas de clase
+
+- `realizado19.10.2026.py` y `realizadoConNombreHilos19.10.2026.py`: la condición de carrera, con y sin el `print` antes de la asignación.
+- `cerrando.py`: tres hilos sumando con `Lock`.
+- `semaforo.py`: once hilos que hacen ping de dos en dos con `Semaphore(2)`.
+- `10pings.py`: diez pings a la vez sin control. Tardan alrededor de un segundo.
+- `10pingsEvento.py`: los diez hilos esperan con `Event` hasta que se escribe una `m`.
+
+### Repaso rápido
+
+<details>
+<summary>¿Por qué `dato += 1` puede fallar con varios hilos?</summary>
+
+Porque son tres pasos: leer, sumar y escribir. Si dos hilos leen el mismo valor antes de que el otro escriba, los dos escriben lo mismo y se pierde una suma.
+
+</details>
+<details>
+<summary>¿Qué diferencia hay entre `Lock` y `Semaphore(3)`?</summary>
+
+El `Lock` deja entrar a un hilo cada vez; el semáforo, hasta tres. `Semaphore(1)` equivale a un `Lock`.
+
+</details>
+<details>
+<summary>¿Qué pasa con los hilos que están en `evento.wait()` cuando se llama a `set()`?</summary>
+
+Pasan todos a la vez. Y los que lleguen después al `wait()` también pasan sin esperar, hasta que alguien haga `clear()`.
+
+</details>
+
+### Fuentes
+
+- [Objetos de sincronización de threading: Lock, Semaphore, Event y Condition](https://docs.python.org/3/library/threading.html#lock-objects)
+- [concurrent.futures, documentación de Python](https://docs.python.org/3/library/concurrent.futures.html)
+
+## Colas y productor-consumidor
+
+### Qué se ve
+
+Una forma de pasar datos entre hilos sin proteger nada a mano: la cola de la librería estándar. Es la pieza del problema productor-consumidor y la que usaría un servidor para repartir peticiones entre hilos trabajadores.
+
+### Conceptos
+
+Hasta ahora los hilos compartían variables globales y había que protegerlas con un `Lock`. Una <mark>`queue.Queue`</mark> es una estructura **FIFO** (lo primero que entra es lo primero que sale, como la cola del supermercado) que **ya trae su cerrojo por dentro**: varios hilos pueden meter y sacar a la vez sin condiciones de carrera.
+
+| Método | Qué hace |
+|---|---|
+| `queue.Queue(n)` | Cola de como mucho `n` elementos. Sin `n`, o con 0, no tiene límite |
+| `q.put(x)` | Mete `x` al final. Si está llena, **bloquea** hasta que haya hueco |
+| `q.get()` | Saca el primero. Si está vacía, **bloquea** hasta que llegue algo |
+| `q.qsize()`, `q.empty()`, `q.full()` | Consultan el estado, solo como orientación: otro hilo puede cambiarlo justo después |
+| `q.task_done()` y `q.join()` | El consumidor avisa de que terminó un elemento y quien hace `join()` espera a que se procesen todos |
+
+En el problema <mark>productor-consumidor</mark>, unos hilos fabrican datos (`put`) y otros los gastan (`get`), con la cola en medio como almacén. Si el productor va más rápido, la cola se llena y el `put` lo frena. Si el consumidor va más rápido, el `get` lo para hasta que haya algo. No hace falta ningún semáforo: la cola con tamaño ya hace ese trabajo.
+
+El módulo trae otras dos: `LifoQueue`, que es una pila, y `PriorityQueue`, que saca primero el elemento más pequeño.
+
+### Código paso a paso
+
+En `queueQueue.py` solo trabaja el hilo principal: mete del 0 al 9 y los saca en el mismo orden.
+
+<Fragmento archivo="queueQueue.py" ejercicio="Unidad 1" ruta="Unidad-1/queueQueue.py" repo={REPO_PSP}>
+
+```python
+import queue
+
+q = queue.Queue(10)      # como mucho 10 elementos
+
+for i in range(10):
+    q.put(i)             # un put número 11 bloquearía para siempre: nadie saca
+
+for i in range(10):
+    print(q.get())       # 0, 1, 2… 9: FIFO
+```
+
+</Fragmento>
+
+El archivo ya define un `productor` y un `consumidor`, pero no los lanza. Así quedaría con dos hilos, sin el semáforo, porque la cola ya bloquea sola:
+
+```python
+import threading, queue, time
+
+q = queue.Queue(10)
+
+def productor():
+    for i in range(20):
+        q.put(i)                     # se frena si la cola está llena
+        print(f"Producido {i}", flush=True)
+
+def consumidor():
+    while True:
+        dato = q.get()               # se para si está vacía
+        print(f"Consumido {dato}", flush=True)
+        time.sleep(0.5)              # el consumidor es más lento
+        q.task_done()
+
+threading.Thread(target=consumidor, daemon=True).start()   # daemon: no retiene al proceso al final
+productor()                          # el principal produce
+q.join()                             # y espera a que se consuma todo
+print("Cola vacía")
+```
+
+Al principio el productor mete 10 de golpe y se queda esperando. Después avanza al ritmo del consumidor, uno cada medio segundo.
+
+### Errores típicos
+
+- **Llamar al archivo `queue.py`.** Python importa tu archivo en vez del módulo y `queue.Queue` falla. En la carpeta quedó un `__pycache__/queue.cpython-313.pyc` de cuando pasó.
+- **Hacer `put` en una cola llena sin nadie que saque.** El hilo se queda bloqueado para siempre.
+- **Decidir con `empty()` y luego hacer `get()`.** Entre las dos llamadas otro hilo puede vaciarla. Es mejor hacer `get()` y que bloquee.
+- **Añadir un semáforo del mismo tamaño que la cola.** Es redundante: `Queue(n)` ya limita.
+
+### Prácticas de clase
+
+`queueQueue.py` (26/10): primera cola, con las funciones del productor y el consumidor preparadas para lanzarlas como hilos.
+
+### Repaso rápido
+
+<details>
+<summary>¿Por qué con una `Queue` no hace falta un `Lock`?</summary>
+
+Porque la cola lleva su propio cerrojo por dentro: `put` y `get` ya son seguras entre hilos.
+
+</details>
+<details>
+<summary>¿Qué hace `get()` si la cola está vacía?</summary>
+
+Bloquea al hilo hasta que otro meta algo. Con `get(timeout=2)` esperaría como mucho 2 segundos y después lanzaría `queue.Empty`.
+
+</details>
+
+### Fuentes
+
+- [queue, documentación de Python](https://docs.python.org/3/library/queue.html)
+
+## Construir paso a paso: diez pings
+
+### Qué se ve
+
+Un mismo problema resuelto cinco veces con todo lo de la unidad: hacer diez pings. Sirve como resumen y como guion para montar un programa concurrente desde cero. Al final hay una plantilla mínima para memorizar.
+
+### Conceptos
+
+Cada versión añade una sola idea a la anterior:
+
+| Versión | Qué añade | Tiempo aproximado |
+|---|---|---|
+| 1. En fila | `subprocess.run` en un bucle | La suma de los diez |
+| 2. Procesos | `fork` + `wait` | Lo que tarda uno |
+| 3. Hilos | `Thread` + `join` | Lo que tarda uno |
+| 4. De dos en dos | `Semaphore(2)` | Cinco tandas |
+| 5. Con salida | `Event` | Esperan a una señal y salen todos juntos |
+
+### Código paso a paso
+
+<Pasos nombre="Diez pings, de uno en uno a todos a la vez">
+<Paso titulo="1. En fila">
+
+Un bucle con `subprocess.run`. Cada ping bloquea el programa hasta que termina:
+
+```python
+import subprocess, time
+
+ahora = time.time()
+for i in range(10):
+    subprocess.run(["ping", "-c", "1", "8.8.8.8"])
+print(time.time() - ahora)       # la suma de los diez
+```
+
+</Paso>
+<Paso titulo="2. Con procesos">
+
+Un hijo por ping. El padre los crea todos y después los recoge:
+
+```python
+import os, subprocess, sys
+
+for i in range(10):
+    if os.fork() == 0:
+        subprocess.run(["ping", "-c", "1", "8.8.8.8"])
+        sys.exit()               # el hijo termina aquí
+
+for i in range(10):
+    os.wait()
+```
+
+</Paso>
+<Paso titulo="3. Con hilos">
+
+Lo mismo con hilos, más baratos. Se guardan en una lista para esperarlos:
+
+```python
+import threading, subprocess
+
+def ping():
+    subprocess.run(["ping", "-c", "1", "8.8.8.8"])
+
+hilos = []
+for i in range(10):
+    t = threading.Thread(target=ping)
+    t.start()
+    hilos.append(t)
+
+for t in hilos:
+    t.join()
+```
+
+</Paso>
+<Paso titulo="4. De dos en dos">
+
+Un semáforo de dos llaves deja hacer el ping solo a dos hilos a la vez:
+
+```python
+semaforo = threading.Semaphore(2)
+
+def ping():
+    with semaforo:               # entran como mucho dos
+        print(threading.current_thread().name, flush=True)
+        subprocess.run(["ping", "-c", "1", "8.8.8.8"])
+```
+
+</Paso>
+<Paso titulo="5. Con señal de salida">
+
+Todos los hilos se crean ya, pero esperan a que el principal dé la señal:
+
+```python
+evento = threading.Event()
+
+def ping():
+    evento.wait()                # parados hasta el set()
+    subprocess.run(["ping", "-c", "1", "8.8.8.8"])
+
+for i in range(10):
+    threading.Thread(target=ping).start()
+
+while input("Dame una m: ") != "m":
+    pass
+evento.set()                     # salen los diez a la vez
+```
+
+</Paso>
+</Pasos>
+
+#### Plantilla mínima para memorizar
+
+Casi todos los ejercicios de hilos son esta plantilla con otra función dentro:
+
+```python
+import threading
+
+def tarea(n):
+    print(f"{threading.current_thread().name} con n={n}")
+
+hilos = []
+for i in range(5):
+    t = threading.Thread(target=tarea, args=(i,))   # función sin (), args es una tupla
+    t.start()
+    hilos.append(t)
+
+for t in hilos:
+    t.join()                     # esperar a todos antes de seguir
+print("Todos han terminado")
+```
+
+Prueba a completarla:
+
+<Puzle archivo="plantilla de hilos" ejercicio="Unidad 1" piezas={[
+  { t: 'tarea', hueco: 1 },
+  { t: 'tarea()', porque: 'Con paréntesis la función se ejecuta ya, en el hilo principal, y Thread recibe lo que devuelve (None).' },
+  { t: '(i,)', hueco: 2 },
+  { t: '(i)', porque: 'Sin la coma no es una tupla, es solo i entre paréntesis. Thread espera una tupla de argumentos.' },
+  { t: 'start', hueco: 3 },
+  { t: 'run', porque: 'run() ejecuta la función en el hilo actual, sin crear un hilo nuevo.' },
+  { t: 'join', hueco: 4 },
+  { t: 'wait', porque: 'wait() es de os para procesos y de Event. Para esperar a un hilo se usa join().' },
+]}>
+
+```python
+hilos = []
+for i in range(5):
+    t = threading.Thread(target=__1__, args=__2__)
+    t.__3__()
+    hilos.append(t)
+
+for t in hilos:
+    t.__4__()
+```
+
+</Puzle>
+
+### Errores típicos
+
+- **Hacer `join()` dentro del mismo bucle que `start()`.** Cada hilo se espera antes de crear el siguiente y todo vuelve a ir en fila. Primero se arrancan todos y después, en otro bucle, se esperan.
+- **Olvidar `flush=True`** en los `print` de los hilos: el texto se acumula y sale de golpe, y no se ve la concurrencia.
+
+### Prácticas de clase
+
+Las versiones salen de `programaPing.py`, `programaPing2.py`, `10pings.py`, `semaforo.py` y `10pingsEvento.py`, recortadas para que cada paso añada una sola idea.
+
+### Repaso rápido
+
+<details>
+<summary>¿Por qué la versión 3 necesita dos bucles?</summary>
+
+Porque si se hace `join()` justo después de `start()`, el principal espera a cada hilo antes de crear el siguiente y los pings vuelven a ir en fila.
+
+</details>
+<details>
+<summary>¿Cuánto tarda la versión 4 con diez hilos si cada ping tarda un segundo?</summary>
+
+Unos cinco segundos: cinco tandas de dos.
+
+</details>
+
+### Fuentes
+
+- [threading](https://docs.python.org/3/library/threading.html) y [subprocess](https://docs.python.org/3/library/subprocess.html), documentación de Python

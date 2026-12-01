@@ -1,0 +1,914 @@
+---
+titulo: Cliente-servidor y sockets
+etiqueta: UT2
+orden: 2
+entrada: Dos programas en dos máquinas que se hablan por la red. Qué hace falta para llegar a un proceso de otro equipo, TCP frente a UDP, y cómo se monta desde cero en Python un servidor y un cliente de cada tipo.
+cuando: 26 oct. a 30 nov.
+ejercicios: servidor.py, servidorAccept*.py, servidorCliente*.py, examenEjemploClienteTCP.py, clienteUDP.py, servidores de eco y chat UDP y archivoServerUDP.py
+---
+import Fragmento from '../../../components/Fragmento.astro';
+import Pasos from '../../../components/Pasos.astro';
+import Paso from '../../../components/Paso.astro';
+import Puzle from '../../../components/Puzle.astro';
+import Secuencia from '../../../components/esquemas/Secuencia.astro';
+import LlamadasTcp from '../../../components/esquemas/LlamadasTcp.astro';
+import { REPO_PSP } from '../../../data/asignaturas';
+
+## Cliente-servidor sobre TCP/IP
+
+### Qué se ve
+
+Las ideas de red que hacen falta antes de escribir un socket. Qué datos identifican a un proceso de otra máquina, en qué se diferencian TCP y UDP, cómo se abre una conexión TCP, qué viaja en cada cabecera y cómo se ve todo con `ss` y `tcpdump`.
+
+### Conceptos
+
+En la <mark>arquitectura cliente-servidor</mark> hay dos papeles. El **servidor** arranca primero y se queda esperando en un puerto conocido. El **cliente** es quien **inicia** la comunicación cuando necesita algo. Un servidor web es el ejemplo de siempre: escucha en el puerto 80 y atiende cada petición, normalmente con un hilo por cliente, como se contó en la UT1.
+
+#### Tres datos para llegar a un proceso
+
+| Dato | Identifica |
+|---|---|
+| **Dirección IP** | El **ordenador** dentro de la red |
+| **Protocolo de transporte**: TCP o UDP | Qué juego de puertos se usa. Cada protocolo tiene los suyos |
+| **Puerto** (0 a 65 535) | El **proceso** que escucha dentro de esa máquina |
+
+El puerto TCP 53 y el UDP 53 son dos puertos distintos: un segmento TCP nunca llega a un programa que escucha en UDP, aunque el número coincida.
+
+#### TCP frente a UDP
+
+| | TCP (`SOCK_STREAM`) | UDP (`SOCK_DGRAM`) |
+|---|---|---|
+| Conexión | Sí: se abre antes de enviar nada | No: cada mensaje va por su cuenta |
+| Fiabilidad | Numera los octetos, el otro lado confirma lo recibido y se reenvía lo perdido | Envía sin saber si llega |
+| Orden | Entrega los datos en orden | Pueden llegar desordenados o no llegar |
+| Unidad | Un **flujo** de octetos, sin fronteras entre mensajes | **Datagramas**: cada envío llega entero o no llega |
+| Uso típico | Web, SSH, correo, bases de datos | DNS, streaming, juegos, voz |
+
+<mark>TCP</mark> está definido hoy en el RFC 9293, que en 2022 sustituyó al histórico RFC 793. <mark>UDP</mark> está en el RFC 768, de tres páginas: su cabecera solo tiene puerto de origen, puerto de destino, longitud y suma de comprobación. Esa diferencia de tamaño ya cuenta la historia: TCP hace mucho trabajo para que los datos lleguen bien, y UDP casi ninguno, a cambio de ser más ligero y rápido.
+
+#### Abrir una conexión TCP
+
+Antes de mandar datos, cliente y servidor se saludan en tres pasos, el <mark>*three-way handshake*</mark>:
+
+<Secuencia titulo="El saludo en tres pasos de TCP" descripcion="Tres pasos en fila: el cliente envía SYN con su número de secuencia, el servidor responde SYN-ACK con el suyo y la confirmación del del cliente, y el cliente confirma con ACK. Después la conexión queda establecida." pie="El saludo solo se hace una vez, al abrir. Durante la conexión los datos se confirman con los números seq y ack." pasos={[
+  ['SYN', 'cliente: quiero conectar, seq=x'],
+  ['SYN-ACK', 'servidor: vale, seq=y, ack=x+1'],
+  ['ACK', 'cliente: recibido, ack=y+1'],
+]} />
+
+En TCP **siempre inicia el cliente**. Ese saludo solo abre la conexión. Lo que garantiza que los datos llegan es otra cosa: cada octeto lleva un número de secuencia (`seq`) y el otro lado dice cuál espera después (`ack`). Para cerrar no se usa `SYN` sino `FIN`, que el otro lado confirma con un `ACK`.
+
+#### Origen, destino y encapsulación
+
+Cada paquete lleva **IP y puerto de origen** y **IP y puerto de destino**. El cliente conoce los del servidor y el sistema le asigna a él un puerto de origen libre, el <mark>puerto efímero</mark>. El servidor no necesita saber nada del cliente de antemano: lo lee del primer paquete y, para contestar, **intercambia origen y destino**.
+
+Las IP y los puertos no van en la misma cabecera. La cabecera **IP** lleva las direcciones IP. Los **puertos** van en la cabecera **TCP** o **UDP**, que viaja dentro del paquete IP junto con los datos. Cada capa envuelve a la de arriba, como un sobre dentro de otro: es la <mark>encapsulación</mark>.
+
+#### Qué es un socket
+
+Un <mark>socket</mark> es el punto de comunicación que el sistema operativo da a un programa para enviar y recibir por la red. Para el programa se parece a un fichero: escribe y lee. En TCP hay dos tipos:
+
+| Tipo | Se identifica por | Ejemplo |
+|---|---|---|
+| **De escucha** | `[ip, puerto]` local | `0.0.0.0:4444` |
+| **De conexión** | `[ip origen, puerto origen, ip destino, puerto destino]` | `192.168.1.10:51234 ↔ 192.168.1.20:4444` |
+
+Como una conexión se distingue por los **cuatro** datos, un servidor puede tener miles a la vez en el **mismo** puerto 4444: cambia la IP o el puerto del cliente.
+
+#### Puertos bien conocidos
+
+Los puertos se reparten en tres rangos. Del **0 al 1023** son los **bien conocidos**, reservados para servicios estándar, y en Linux solo `root` puede abrirlos. Por eso en clase se usa el 4444. Del **1024 al 49 151** están los **registrados** (PostgreSQL 5432, MySQL 3306, Odoo 8069). Del **49 152 al 65 535** son los **dinámicos**, los que el sistema reparte como efímeros; Linux usa por defecto del 32 768 al 60 999. Quien lleva el registro oficial es la IANA.
+
+| Puerto | Servicio | Puerto | Servicio |
+|---|---|---|---|
+| 20/21 TCP | FTP | 123 UDP | NTP (hora) |
+| 22 TCP | SSH y SFTP | 143 TCP | IMAP |
+| 23 TCP | Telnet | 161 UDP | SNMP |
+| 25 TCP | SMTP | 389 TCP | LDAP |
+| 53 UDP y TCP | DNS | 443 TCP | HTTPS |
+| 67/68 UDP | DHCP | 445 TCP | SMB |
+| 69 UDP | TFTP | 587 TCP | Envío de correo |
+| 80 TCP | HTTP | 993 TCP | IMAPS |
+| 110 TCP | POP3 | 995 TCP | POP3S |
+
+Si una URL no lleva puerto, el navegador usa el del protocolo: `http://` va al 80 y `https://` al 443. Para otro puerto hay que escribirlo: `http://ip:8069`.
+
+#### Mirar con ss y tcpdump
+
+`ss -putnl` lista los sockets que escuchan: `-p` proceso, `-u` UDP, `-t` TCP, `-n` números sin traducir, `-l` solo los que escuchan. Un servidor TCP sale como `LISTEN 0.0.0.0:4444`. Uno UDP sale como `UNCONN`, porque no hay conexiones.
+
+Un *sniffer* como `tcpdump` o Wireshark enseña las cabeceras de cada paquete. Los flags de TCP se leen así:
+
+| Flag | Significado |
+|---|---|
+| `[S]` | SYN: pide abrir (paso 1) |
+| `[S.]` | SYN + ACK: el servidor acepta (paso 2). El punto es ACK |
+| `[.]` | Solo ACK: confirma |
+| `[P.]` | Lleva datos y pide entregarlos ya |
+| `[F.]` | FIN: cierre ordenado |
+| `[R]` | RST: corte. Es lo que responde el sistema si **nadie escucha** en ese puerto |
+
+Junto a los flags salen `seq` y `ack`, `win` (cuántos octetos más acepta sin confirmar) y opciones como `mss` (tamaño máximo de segmento).
+
+### Código paso a paso
+
+La prueba propuesta para ver el saludo, en tres terminales:
+
+```bash
+sudo tcpdump -i lo -n tcp port 4444    # 1: capturar en la interfaz local
+python3 servidor.py                     # 2: el servidor del tema siguiente
+nc 127.0.0.1 4444                       # 3: un cliente
+```
+
+Sin el servidor, al `[S]` del cliente se le responde con `[R.]`. Con el servidor escuchando sale el saludo completo: `[S]`, `[S.]` y `[.]`.
+
+### Errores típicos
+
+- **Pensar que el *handshake* confirma los datos.** Solo abre la conexión. Los datos se confirman con `seq` y `ack` durante toda la conexión.
+- **Poner los puertos en la cabecera IP.** Van en la de TCP o UDP.
+- **Llamar «datagrama» a todo.** En TCP se habla de segmentos dentro de un flujo; «datagrama» es la unidad de UDP (y del paquete IP).
+- **Usar un puerto por debajo de 1024 sin `sudo`** en Linux: `PermissionError`.
+- **Decir que el cliente no tiene IP de origen.** La tiene, la de la interfaz por la que sale. Lo que no elige es el **puerto**, que se lo asigna el sistema.
+
+### Prácticas de clase
+
+- Notas del 26/10, el 5/11 y el 9/11: socket de conexión como 4-tupla, flags de `tcpdump` y tablas de origen y destino en la ida y la vuelta.
+- Tabla de 20 puertos bien conocidos y salida real de `ss -putnl` con el servidor en marcha.
+
+### Repaso rápido
+
+<details>
+<summary>¿Qué tres datos hacen falta para llegar a un proceso de otra máquina?</summary>
+
+La IP de la máquina, el protocolo de transporte (TCP o UDP) y el puerto en el que escucha el proceso.
+
+</details>
+<details>
+<summary>¿Cómo sabe el servidor a dónde contestar?</summary>
+
+Lo lee del primer paquete del cliente, que trae su IP y su puerto de origen. Para responder, intercambia origen y destino.
+
+</details>
+<details>
+<summary>¿Por qué un servidor web puede tener mil clientes en el puerto 80 a la vez?</summary>
+
+Porque cada conexión se identifica por los cuatro datos (IP y puerto de los dos lados). Mientras cambie la IP o el puerto del cliente, son conexiones distintas.
+
+</details>
+<details>
+<summary>¿Qué ves en `tcpdump` si conectas a un puerto donde no escucha nadie?</summary>
+
+El `[S]` del cliente y un `[R.]` de vuelta: el sistema rechaza la conexión.
+
+</details>
+
+### Fuentes
+
+- [RFC 9293, Transmission Control Protocol](https://www.rfc-editor.org/rfc/rfc9293)
+- [RFC 768, User Datagram Protocol](https://www.rfc-editor.org/rfc/rfc768)
+- [Registro de puertos de la IANA](https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.xhtml)
+- [ss(8), manual de Linux](https://man7.org/linux/man-pages/man8/ss.8.html) y [tcpdump(1)](https://www.tcpdump.org/manpages/tcpdump.1.html)
+
+## El servidor TCP
+
+### Qué se ve
+
+El primer servidor en Python, construido en tres clases: abrir un socket de escucha, aceptar a un cliente y, por último, leer su mensaje y contestar. También por qué este servidor solo atiende a un cliente cada vez y cómo se arreglará.
+
+### Conceptos
+
+Todo lo de red está en el módulo <mark>`socket`</mark>. Un servidor TCP hace siempre lo mismo y en el mismo orden:
+
+| Llamada | Qué hace |
+|---|---|
+| `socket.socket(AF_INET, SOCK_STREAM)` | Crea el socket. `AF_INET` es IPv4 (`AF_INET6`, IPv6) y `SOCK_STREAM` es TCP |
+| `bind(("", 4444))` | Lo ata a una IP y un puerto. `""` o `"0.0.0.0"` es **cualquier IP de la máquina**; `"127.0.0.1"` solo admitiría conexiones del propio equipo |
+| `listen()` | Lo convierte en **socket de escucha**. Desde aquí el sistema ya acepta conexiones en ese puerto |
+| `accept()` | Recoge la primera conexión de la cola. **Bloquea** si no hay ninguna |
+
+Un detalle que sorprende: el saludo de TCP lo completa **el sistema operativo**, no el programa. Con solo `listen()`, un `nc` ya conecta. La conexión espera en una **cola** y los datos que llegan esperan en un **búfer del núcleo** hasta que el programa los pide.
+
+#### accept: dos sockets distintos
+
+`accept()` devuelve una tupla `(conexion, addr)`. `conexion` es un socket **nuevo**, el de conexión con ese cliente, y `addr` es `(ip, puerto)` del cliente. A partir de ahí hay dos sockets con trabajos distintos:
+
+| Socket | Para qué |
+|---|---|
+| El de escucha | Solo recoge conexiones nuevas. Nunca lleva datos |
+| El de conexión | Lleva los datos de **un** cliente concreto |
+
+#### recv, sendall y la codificación
+
+| Llamada | Qué hace |
+|---|---|
+| `conexion.recv(1024)` | Pide **hasta** 1024 octetos. Bloquea si no ha llegado nada. Devuelve `bytes`, y `b""` si el cliente ha cerrado |
+| `conexion.sendall(datos)` | Envía **todos** los octetos. `send()` puede enviar solo una parte y devuelve cuántos |
+| `conexion.close()` | Cierra la conexión con ese cliente. El de escucha sigue abierto |
+
+Por la red solo viajan octetos, así que el texto se convierte antes de enviar y después de recibir: `"hola".encode("utf-8")` da `bytes` y `datos.decode("utf-8")` da `str`. <mark>UTF-8</mark> usa 1 octeto para los caracteres ASCII, 2 para letras con tilde y la `ñ`, 3 para el `€` o el chino y 4 para los emojis. Lo importante es que **los dos lados usen la misma**: si no, las tildes salen rotas.
+
+Y un aviso: TCP es un **flujo**, no una serie de mensajes. Un `recv(1024)` puede traer medio mensaje o dos pegados. En los ejercicios de clase no se nota porque los mensajes son cortos y van de uno en uno, pero un protocolo de verdad marca dónde acaba cada mensaje: con un salto de línea, o poniendo la longitud delante.
+
+#### Address already in use
+
+Si se para el servidor y se relanza enseguida, `bind()` puede fallar con `OSError: [Errno 98] Address already in use`. Las conexiones cerradas se quedan un rato en estado `TIME_WAIT` y el sistema no deja reutilizar el puerto. Se evita activando una opción **antes** del `bind()`:
+
+```python
+servidor.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+```
+
+#### Un cliente cada vez
+
+Este servidor está bloqueado en el `recv()` del primer cliente y no vuelve al `accept()` hasta terminar con él. Si el primero no escribe, el segundo espera. En clase se vio así: el segundo `nc` **conectaba** (el sistema hace el saludo y lo deja en la cola), pero el programa no lo atendía. La solución es la de la UT1: el hilo principal solo hace `accept()` y pasa cada conexión a un hilo nuevo.
+
+```python
+import threading
+
+def atender(conexion, addr):
+    with conexion:                        # cierra la conexión al salir del bloque
+        datos = conexion.recv(1024)
+        conexion.sendall(b"Mensaje recibido")
+
+while True:
+    conexion, addr = servidor.accept()   # el principal solo acepta
+    threading.Thread(target=atender, args=(conexion, addr)).start()
+```
+
+Con un `Semaphore(n)` se limita cuántos se atienden a la vez. El servidor concurrente se trabajará a fondo en la UT4.
+
+#### Para ir más allá
+
+- `socket.create_server(("", 4444))` hace en una línea `socket`, `bind` y `listen`, y activa `SO_REUSEADDR` en Linux.
+- Los sockets admiten `with`: `with socket.socket(...) as s:` lo cierra solo al salir.
+- El módulo `socketserver` trae servidores ya hechos. `socketserver.ThreadingTCPServer` crea un hilo por cliente, y solo hay que escribir qué se hace con cada uno en una clase `BaseRequestHandler`.
+
+### Código paso a paso
+
+El socket de escucha de `servidor.py`. Todavía no habla con nadie, pero `ss -putnl` ya lo enseña:
+
+<Fragmento archivo="servidor.py" ejercicio="Unidad 2" ruta="Unidad-2/servidor.py" repo={REPO_PSP}>
+
+```python
+import socket
+
+servidor = socket.socket(socket.AF_INET, socket.SOCK_STREAM)   # IPv4 + TCP
+servidor.bind(("", 4444))        # todas las IP de la máquina, puerto 4444
+servidor.listen()                # ya escucha: el sistema acepta conexiones
+input("aquí esperando")          # para que el programa no termine y cierre el socket
+```
+
+</Fragmento>
+
+```
+Netid  State   Local Address:Port   Process
+tcp    LISTEN        0.0.0.0:4444   users:(("python3",pid=25805,fd=3))
+```
+
+Aceptar, leer y contestar, de `servidorAcceptRespuesta.py`, ya con los nombres corregidos:
+
+<Fragmento archivo="servidorAcceptRespuesta.py" ejercicio="Unidad 2" ruta="Unidad-2/servidorAcceptRespuesta.py" repo={REPO_PSP}>
+
+```python
+import socket
+
+servidor = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+servidor.bind(("", 4444))
+servidor.listen()
+
+conexion, addr = servidor.accept()        # bloquea hasta que llega un cliente
+print(f"IP_Cliente= {addr[0]} Puerto_Cliente= {addr[1]} Protocolo= TCP")
+
+datos = conexion.recv(1024)               # bloquea hasta que el cliente escribe
+print(datos.decode("utf-8"))              # bytes -> texto
+conexion.sendall("Mensaje recibido".encode("utf-8"))   # texto -> bytes
+conexion.close()                          # libera a ESTE cliente
+```
+
+</Fragmento>
+
+En clase, un alumno conectó con `nc <ip> 4444` y en el servidor salió su IP con el puerto **48203**, el efímero que le dio su sistema. Lo que escribió apareció en el servidor y a él le llegó «Mensaje recibido».
+
+### Errores típicos
+
+- **Nombres distintos en el `accept()` y en el `print`.** En `servidorAccept.py` y `servidorAcceptRespuesta.py` se guarda en `addre` y se usa `addr`: `NameError` en cuanto conecta alguien.
+- **`decode("utf-9")`.** No existe. Es `utf-8`.
+- **Leer o escribir por el socket de escucha.** Los datos van por el que devuelve `accept()`.
+- **Enviar un `str`.** `sendall("hola")` da `TypeError`: hace falta `"hola".encode("utf-8")` o `b"hola"`.
+- **Olvidar `listen()`** antes de `accept()`: `OSError`.
+- **Poner `SO_REUSEADDR` después del `bind()`.** Tiene que ir antes.
+- **Creer que `recv(1024)` trae «un mensaje».** Trae lo que haya en el búfer, hasta 1024 octetos.
+
+### Prácticas de clase
+
+- `servidor.py` (5/11 y 9/11): socket de escucha comprobado con `ss -putnl`.
+- `servidorAccept.py` (10/11): el primer `accept()` e imprimir quién se conecta.
+- `servidorAcceptRespuesta.py` (10/11): leer el mensaje, contestar y atender a un segundo cliente.
+
+### Repaso rápido
+
+<details>
+<summary>¿Qué devuelve `accept()`?</summary>
+
+Una tupla con un socket nuevo, el de conexión con ese cliente, y su dirección `(ip, puerto)`.
+
+</details>
+<details>
+<summary>¿Qué significa `bind(("", 4444))`?</summary>
+
+Escuchar en el puerto 4444 de todas las IP de la máquina. Con `"127.0.0.1"` solo se podría conectar desde el propio equipo.
+
+</details>
+<details>
+<summary>¿Por qué un `nc` conecta aunque el programa no haya llegado al `accept()`?</summary>
+
+Porque el saludo lo hace el sistema operativo en cuanto hay un `listen()`. La conexión espera en la cola hasta que el programa la recoge.
+
+</details>
+<details>
+<summary>¿Qué hay que cambiar para atender a varios clientes a la vez?</summary>
+
+Que el hilo principal solo haga `accept()` en bucle y lance un hilo por cada conexión, pasándole el socket y la dirección.
+
+</details>
+
+### Fuentes
+
+- [socket, documentación de Python](https://docs.python.org/3/library/socket.html)
+- [Guía de programación con sockets, documentación de Python](https://docs.python.org/3/howto/sockets.html)
+- [socketserver, documentación de Python](https://docs.python.org/3/library/socketserver.html)
+
+## El cliente TCP
+
+### Qué se ve
+
+El otro lado de la conversación. Cómo conecta un cliente con un servidor, de dónde saca su puerto, cómo se le pasan la IP y el puerto al ejecutarlo y el ejemplo de cliente que puede salir en el examen.
+
+### Conceptos
+
+El cliente **no hace `bind()` ni `listen()`**: no espera a nadie, es él quien llama. Solo necesita saber **a qué IP y a qué puerto**.
+
+| Servidor | Cliente |
+|---|---|
+| `socket()` | `socket()` |
+| `bind()` + `listen()` | — |
+| `accept()` → socket nuevo | `connect((ip, puerto))` → el mismo socket queda conectado |
+| `recv()` / `sendall()` con `conexion` | `sendall()` / `recv()` con `cliente` |
+| `conexion.close()` | `cliente.close()` |
+
+<mark>`connect()`</mark> lanza el saludo en tres pasos y **bloquea** hasta que termina. Si nadie escucha en ese puerto, el sistema del servidor responde con un RST y Python lanza `ConnectionRefusedError`. Aquí no vale `""` como en el `bind()`: `""` significa «todas mis IP», que sirve para escuchar, pero para llamar hay que dar una dirección concreta.
+
+El cliente tampoco elige su puerto. El sistema le da uno **efímero** en el `connect()`, el que el servidor ve en `addr[1]`.
+
+Al final, `close()` hace que el sistema mande un `FIN`. El servidor lo nota porque su `recv()` devuelve `b""`.
+
+#### IP y puerto por parámetros
+
+Escribir la IP en el código obliga a editarlo cada vez. Con <mark>`sys.argv`</mark> se pasan al ejecutarlo: `python3 cliente.py 127.0.0.1 4444`.
+
+| Expresión | Qué es |
+|---|---|
+| `sys.argv` | Lista con los argumentos, **todos como `str`** |
+| `sys.argv[0]` | El nombre del programa |
+| `sys.argv[1]` | La IP |
+| `int(sys.argv[2])` | El puerto, pasado a entero. `connect()` no acepta `"4444"` como texto |
+
+Sin argumentos salta `IndexError`.
+
+#### Esperar con límite
+
+Por defecto todo bloquea sin fin. `cliente.settimeout(5)` hace que `connect()` y `recv()` lancen `TimeoutError` si en 5 segundos no pasa nada, y se captura con `try/except`. `socket.create_connection((ip, puerto), timeout=5)` hace `socket()` y `connect()` en una línea.
+
+### Código paso a paso
+
+El ejemplo de examen de `examenEjemploClienteTCP.py`: conectar al 4444, pedir el código, imprimirlo y cerrar.
+
+<Fragmento archivo="examenEjemploClienteTCP.py" ejercicio="Unidad 2" ruta="Unidad-2/examenEjemploClienteTCP.py" repo={REPO_PSP}>
+
+```python
+import socket
+
+cliente = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+cliente.connect(("192.168.1.20", 4444))              # IP del servidor del examen
+cliente.sendall("GET CODE PLEASE".encode("utf-8"))   # la petición
+codigo = cliente.recv(1024)                           # la respuesta
+print(codigo.decode("utf-8"))
+cliente.close()
+```
+
+</Fragmento>
+
+En el original se lee con `recvfrom(1024)`. Funciona, pero en TCP la dirección que devuelve no aporta nada (sale `None` o la del servidor, ya conocida): lo propio de TCP es `recv`.
+
+El cliente con parámetros, de `servidorClienteParametros.py`, contra el servidor del tema anterior:
+
+<Fragmento archivo="servidorClienteParametros.py" ejercicio="Unidad 2" ruta="Unidad-2/servidorClienteParametros.py" repo={REPO_PSP}>
+
+```python
+import socket, sys
+
+cliente = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+cliente.connect((sys.argv[1], int(sys.argv[2])))    # python3 cliente.py 127.0.0.1 4444
+
+mensaje = input("¿Qué enviamos? ")
+cliente.sendall(mensaje.encode("utf-8"))
+
+respuesta = cliente.recv(1024)                      # «Mensaje recibido»
+print(respuesta.decode("utf-8"))
+cliente.close()                                     # el sistema envía FIN
+```
+
+</Fragmento>
+
+### Errores típicos
+
+- **`cliente.rec(1024)`**, como en el original: `AttributeError`. Es `recv`.
+- **Pasar el puerto como texto**: `connect(("127.0.0.1", "4444"))` da `TypeError`. Hay que hacer `int(...)`.
+- **Olvidar los dobles paréntesis** de `connect`: recibe **una** tupla, `connect((ip, puerto))`.
+- **Hacer `bind()` en el cliente** sin necesidad. Se puede, pero entonces el puerto deja de ser efímero y si se repite choca.
+- **Pensar que `close()` envía SYN y ACK.** Al cerrar se envía `FIN`.
+- **Lanzar el cliente antes que el servidor**: `ConnectionRefusedError`.
+
+### Prácticas de clase
+
+- `servidorCliente.py` (17/11): `connect()` contra la IP del profesor.
+- `servidorClienteParametros.py` (17/11): IP y puerto con `sys.argv`, enviar lo que se escribe y mostrar la respuesta.
+- `examenEjemploClienteTCP.py` (30/11): ejemplo de actividad de examen, `GET CODE PLEASE`.
+
+### Repaso rápido
+
+<details>
+<summary>¿Por qué el cliente no hace `bind()`?</summary>
+
+Porque no espera conexiones, las inicia. El sistema le asigna un puerto efímero libre en el `connect()`.
+
+</details>
+<details>
+<summary>¿Qué pasa si haces `connect()` a un puerto donde no escucha nadie?</summary>
+
+El sistema remoto responde con RST y Python lanza `ConnectionRefusedError`.
+
+</details>
+<details>
+<summary>¿Por qué `int(sys.argv[2])` y no `sys.argv[2]`?</summary>
+
+Porque todo lo de `sys.argv` es texto y el puerto de la tupla tiene que ser un entero.
+
+</details>
+
+### Fuentes
+
+- [socket.connect y create_connection, documentación de Python](https://docs.python.org/3/library/socket.html#socket.socket.connect)
+- [sys.argv, documentación de Python](https://docs.python.org/3/library/sys.html#sys.argv)
+
+## Sockets UDP
+
+### Qué se ve
+
+La versión sin conexión. Un cliente que manda datagramas, un servidor de eco y un chat de clase que reenvía a todos, por qué el tamaño del `recvfrom()` importa en UDP y cómo saber cuándo termina un archivo enviado por datagramas.
+
+### Conceptos
+
+Con <mark>UDP</mark> no hay conexión: ni `listen()`, ni `accept()`, ni un socket por cliente. El servidor tiene **un solo socket** y por él le llegan los datagramas de todos. Cada datagrama trae la dirección de quien lo mandó, y el servidor la usa para contestar.
+
+| TCP | UDP |
+|---|---|
+| `SOCK_STREAM` | `SOCK_DGRAM` |
+| Servidor: `bind()` → `listen()` → `accept()` | Servidor: solo `bind()` |
+| Un socket de conexión por cliente | Un socket para todos |
+| `recv(n)` → `bytes` | `recvfrom(n)` → `(bytes, addr)`: los datos y quién los manda |
+| `sendall(datos)` | `sendto(datos, addr)`: hay que decir el destino en cada envío |
+| Varios clientes a la vez necesitan hilos | Un bucle atiende a todos, datagrama a datagrama |
+
+El cliente UDP tampoco hace `bind()`: el sistema le asigna un puerto efímero en el primer `sendto()`. Tampoco necesita `connect()`. En UDP, `connect()` no manda ningún paquete: solo apunta el destino para poder usar `send()`/`recv()` y descartar lo que llegue de otras direcciones. Por eso en clase se comentó esa línea y el cliente siguió funcionando.
+
+#### Recordar a los clientes
+
+Como no hay conexiones, el servidor solo conoce a un cliente cuando este le escribe. Para hacer un chat hay que **guardar** sus direcciones. `addr` es una tupla `(ip, puerto)`, y las tuplas no se pueden modificar, así que sirven de clave de diccionario o de elemento de un conjunto (`set`). Un cliente es «el mismo» mientras no cambie su puerto efímero. Si se cierra y se vuelve a lanzar, el servidor lo ve como nuevo. Y si se va, el servidor no se entera: UDP no avisa.
+
+#### El tamaño sí importa
+
+En TCP, si llegan 1050 octetos y se pide `recv(1024)`, los 26 que faltan salen en el siguiente `recv()`. En UDP cada `recvfrom(n)` entrega **un datagrama entero**. Si el datagrama trae 1050 y se piden 1024, los 26 restantes **se pierden**. En Linux, sin aviso; en Windows, con un error. La solución es pedir el máximo posible, **`recvfrom(65536)`**. Pedir de más no cuesta nada: si llegan 20 octetos, devuelve 20.
+
+¿Por qué 65 536? El campo de longitud de la cabecera UDP tiene 16 bits, así que un datagrama mide como mucho 2¹⁶ − 1 = **65 535** octetos con cabecera. Sobre IPv4, quitando las cabeceras, quedan **65 507** de datos. 65 536 es la potencia de 2 redonda que cubre cualquier datagrama.
+
+Que quepa no significa que convenga. Un datagrama mayor que la MTU de la red (unos 1500 octetos en Ethernet) se trocea en fragmentos IP, y si se pierde uno se pierde el datagrama entero. Para mandar un archivo se envía en trozos pequeños, uno por `sendto()`.
+
+#### ¿Cuándo termina un archivo?
+
+UDP no tiene un `FIN`, así que cliente y servidor tienen que **acordarlo**: un pequeño protocolo propio. Dos formas sencillas:
+
+1. **Marca de fin:** al acabar, el cliente manda un datagrama vacío, `sendto(b"", servidor)`, y el servidor sale del bucle al recibirlo.
+2. **Tiempo de espera:** `servidor.settimeout(5)` hace que `recvfrom()` lance `TimeoutError` si en 5 segundos no llega nada. Sirve de red de seguridad si la marca se pierde.
+
+Aun así, el archivo puede llegar incompleto o desordenado sin que nadie lo note. Para archivos lo normal es TCP. Numerar los trozos y confirmarlos sería reinventar TCP.
+
+### Código paso a paso
+
+El cliente de `clienteUDP.py`, en bucle:
+
+<Fragmento archivo="clienteUDP.py" ejercicio="Unidad 2" ruta="Unidad-2/clienteUDP.py" repo={REPO_PSP}>
+
+```python
+import socket, sys
+
+servidor = (sys.argv[1], int(sys.argv[2]))   # IP como texto, puerto como entero
+cliente = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+while True:
+    mensaje = input("Mensaje para enviar: ")
+    cliente.sendto(mensaje.encode("utf-8"), servidor)
+    respuesta, addr = cliente.recvfrom(65536)   # bloquea hasta que llega algo
+    print(respuesta.decode("utf-8"))
+```
+
+</Fragmento>
+
+El chat que reenvía a todos menos al que escribe. Con un `set` basta para recordar quién hay:
+
+<Fragmento archivo="programaQueRecibeYDevuelveLaInfoATodosLosClientes23-11-2026 copy.py" ejercicio="Unidad 2" ruta="Unidad-2/programaQueRecibeYDevuelveLaInfoATodosLosClientes23-11-2026%20copy.py" repo={REPO_PSP}>
+
+```python
+import socket
+
+servidor = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+servidor.bind(("", 4444))          # sin listen() ni accept()
+clientes = set()
+
+while True:
+    datos, addr = servidor.recvfrom(65536)
+    clientes.add(addr)             # apuntar a quien escribe (si ya estaba, no cambia nada)
+    texto = f"{addr}: {datos.decode('utf-8')}"
+    for cli in clientes:
+        if cli != addr:            # sin este if, también se lo devuelve al que escribió
+            servidor.sendto(texto.encode("utf-8"), cli)
+```
+
+</Fragmento>
+
+Con este cliente, quien escribe se queda esperando en `recvfrom()` hasta que escribe otro. Por eso en clase resultaba más cómoda la versión sin el `if`, que también le devuelve su propio mensaje. Para leer y escribir a la vez haría falta un hilo para `input()` y otro para `recvfrom()`.
+
+El servidor que guarda un archivo, de `archivoServerUDP.py`, terminado con la marca de fin:
+
+<Fragmento archivo="archivoServerUDP.py" ejercicio="Unidad 2" ruta="Unidad-2/archivoServerUDP.py" repo={REPO_PSP}>
+
+```python
+import socket
+
+servidor = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+servidor.bind(("", 4444))
+
+with open("fichero", "wb") as archivo:      # "wb": llegan bytes, no texto
+    while True:
+        datos, addr = servidor.recvfrom(65536)
+        if not datos:                        # datagrama vacío: el cliente ha terminado
+            break
+        archivo.write(datos)
+
+servidor.close()
+print("Archivo escrito")
+```
+
+</Fragmento>
+
+Y el cliente que lo envía en trozos de 1024 octetos:
+
+```python
+import socket, sys
+
+servidor = (sys.argv[1], int(sys.argv[2]))
+cliente = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+with open(sys.argv[3], "rb") as archivo:
+    while trozo := archivo.read(1024):       # lee hasta 1024 octetos; b"" al final
+        cliente.sendto(trozo, servidor)
+
+cliente.sendto(b"", servidor)                # la marca de fin
+cliente.close()
+```
+
+### Errores típicos
+
+- **`servidor.resvfrom(...)`**, como en el original: `AttributeError`. Es `recvfrom`.
+- **Usar `listen()` o `accept()` con UDP**: `OSError`. En UDP no hay conexiones.
+- **`recvfrom(1024)` con datagramas más grandes**: lo que no cabe se pierde.
+- **Olvidar el destino**: con `SOCK_DGRAM` y sin `connect()`, hay que usar `sendto(datos, addr)`, no `send()`.
+- **Esperar que el servidor sepa que un cliente se fue.** UDP no avisa: sigue en la lista.
+- **Comentarios que no cuadran con el código.** En `clienteUDP.py`, el comentario de `sys.argv[1]` habla del puerto como entero, pero ahí llega la IP, como texto. Y los nombres de los dos chats están cruzados: el «…MenosAMiPropiaMaquina» es el que también devuelve el mensaje al emisor.
+
+### Prácticas de clase
+
+- `clienteUDP.py` (23/11): cliente en bucle con `sendto` y `recvfrom`.
+- Servidores del 23/11: eco a cada cliente, chat a todos menos al emisor y chat a todos, guardando las direcciones en un diccionario.
+- `archivoServerUDP.py` (24/11): recibir un archivo por UDP y decidir cuándo termina.
+
+### Repaso rápido
+
+<details>
+<summary>¿Qué devuelve `recvfrom()` y por qué hace falta la segunda parte?</summary>
+
+Una tupla `(datos, addr)`. La dirección es la única forma de saber quién lo mandó y a quién contestar, porque en UDP no hay un socket por cliente.
+
+</details>
+<details>
+<summary>¿Qué pasa si un datagrama de 2000 octetos llega a un `recvfrom(1024)`?</summary>
+
+Se entregan los 1024 primeros y el resto se pierde. En TCP, en cambio, saldría en la siguiente lectura.
+
+</details>
+<details>
+<summary>¿Qué hace `connect()` en un socket UDP?</summary>
+
+No envía nada. Solo apunta el destino, para poder usar `send()`/`recv()` sin dirección y descartar lo que llegue de otras.
+
+</details>
+<details>
+<summary>¿Cómo sabe un servidor UDP que el archivo ha terminado?</summary>
+
+Porque cliente y servidor lo acuerdan, por ejemplo con un datagrama vacío como marca de fin, y un `settimeout()` por si esa marca se pierde.
+
+</details>
+
+### Fuentes
+
+- [socket: recvfrom, sendto y settimeout, documentación de Python](https://docs.python.org/3/library/socket.html#socket.socket.recvfrom)
+- [RFC 768, User Datagram Protocol](https://www.rfc-editor.org/rfc/rfc768)
+
+## Montarlo desde cero (para el examen)
+
+### Qué se ve
+
+Lo más probable en el examen es tener que escribir uno de estos cuatro programas sin mirar: un servidor TCP, un cliente TCP, un servidor UDP o un cliente UDP. Aquí se construye cada uno línea a línea y se sigue con el depurador una conversación completa. Al final hay una plantilla mínima para memorizar y un puzle para comprobar que se ha quedado.
+
+### Conceptos
+
+Los cuatro programas comparten un esqueleto: **crear el socket → prepararlo → intercambiar bytes → cerrar**. Cambian tres cosas: el tipo de socket, si hay que preparar una conexión y cómo se envía y se recibe.
+
+| | Servidor TCP | Cliente TCP | Servidor UDP | Cliente UDP |
+|---|---|---|---|---|
+| Tipo | `SOCK_STREAM` | `SOCK_STREAM` | `SOCK_DGRAM` | `SOCK_DGRAM` |
+| Preparar | `bind` + `listen` + `accept` | `connect` | `bind` | nada |
+| Recibir | `conexion.recv(n)` | `recv(n)` | `recvfrom(n)` | `recvfrom(n)` |
+| Enviar | `conexion.sendall(d)` | `sendall(d)` | `sendto(d, addr)` | `sendto(d, servidor)` |
+| Cerrar | `conexion.close()` | `close()` | (sigue en el bucle) | `close()` |
+
+Una regla para no liarse: **quien espera hace `bind()`** (los dos servidores) y **quien llama no** (los dos clientes). Y **solo TCP tiene `listen`, `accept` y `connect`**, porque solo TCP tiene conexiones.
+
+Así se reparten las llamadas en el tiempo en TCP. Cada flecha desbloquea a alguien del otro lado:
+
+<LlamadasTcp />
+
+Para probarlos hacen falta dos terminales: el servidor en una y el cliente en otra. Si todavía no hay cliente escrito, `nc` hace de cliente: `nc 127.0.0.1 4444` para TCP y `nc -u 127.0.0.1 4444` para UDP. Para comprobar que el servidor escucha: `ss -tlnp` (TCP) o `ss -ulnp` (UDP).
+
+### Código paso a paso
+
+<Pasos nombre="Los cuatro programas desde cero">
+<Paso titulo="Servidor TCP">
+
+En orden: crear el socket TCP, permitir relanzarlo, atarlo al puerto, ponerlo a escuchar y, en bucle, aceptar a cada cliente, leer, contestar y cerrar su conexión. Pulsa «Depurar» para seguir a un cliente que escribe «hola»:
+
+<Fragmento archivo="servidor_tcp.py" ejercicio="Unidad 2" ruta="Unidad-2/servidorAcceptRespuesta.py" repo={REPO_PSP} depurar={[
+  { l: 3, v: { servidor: 'socket TCP, sin dirección' }, t: 'Se crea el socket: IPv4 y TCP.' },
+  { l: 4, t: 'SO_REUSEADDR antes del bind: si relanzas el servidor, no fallará con «Address already in use».' },
+  { l: 5, v: { servidor: 'socket TCP en 0.0.0.0:4444' }, t: 'bind lo ata al puerto 4444 en todas las IP de la máquina.' },
+  { l: 6, v: { servidor: 'LISTEN 0.0.0.0:4444' }, t: 'listen: ya es socket de escucha. ss -tlnp lo enseña y el sistema ya puede completar saludos.' },
+  { l: 9, t: 'accept() se bloquea: aún no ha llegado ningún cliente.' },
+  { l: 9, v: { conexion: '127.0.0.1:4444 ↔ 127.0.0.1:54169', addr: "('127.0.0.1', 54169)" }, t: 'Un cliente hace connect. Tras el saludo SYN, SYN-ACK, ACK, accept devuelve el socket de conexión y la dirección del cliente, con su puerto efímero.' },
+  { l: 10, t: 'recv se bloquea hasta que el cliente envía algo.' },
+  { l: 10, v: { datos: "b'hola'" }, t: 'Llegan 4 octetos: el cliente hizo sendall.' },
+  { l: 11, t: "Se imprime «('127.0.0.1', 54169): hola»." },
+  { l: 12, t: 'sendall manda la respuesta. Del otro lado, el recv del cliente se desbloquea.' },
+  { l: 13, v: { conexion: null, datos: null }, t: 'Se cierra la conexión con este cliente: viaja un FIN. El socket de escucha sigue abierto.' },
+  { l: 9, v: { addr: null }, t: 'Vuelta al bucle: accept espera al siguiente cliente.' },
+]}>
+
+```python
+import socket
+
+servidor = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+servidor.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+servidor.bind(("", 4444))
+servidor.listen()
+
+while True:
+    conexion, addr = servidor.accept()
+    datos = conexion.recv(1024)
+    print(f"{addr}: {datos.decode('utf-8')}")
+    conexion.sendall("Mensaje recibido".encode("utf-8"))
+    conexion.close()
+```
+
+</Fragmento>
+
+</Paso>
+<Paso titulo="Cliente TCP">
+
+En orden: crear el socket TCP, conectar con la IP y el puerto recibidos por parámetro, enviar, esperar la respuesta y cerrar. Se lanza con `python3 cliente_tcp.py 127.0.0.1 4444`:
+
+<Fragmento archivo="cliente_tcp.py" ejercicio="Unidad 2" ruta="Unidad-2/servidorClienteParametros.py" repo={REPO_PSP} depurar={[
+  { l: 3, v: { 'sys.argv': "['cliente_tcp.py', '127.0.0.1', '4444']", cliente: 'socket TCP, sin conectar' }, t: 'Se crea el socket. sys.argv trae la IP y el puerto como texto.' },
+  { l: 4, v: { cliente: '127.0.0.1:54169 → 127.0.0.1:4444' }, t: 'connect lanza el saludo y bloquea hasta que termina. El sistema le da al cliente el puerto efímero 54169. En el servidor, accept se desbloquea.' },
+  { l: 5, t: 'sendall envía «hola» codificado en UTF-8: 4 octetos. El recv del servidor se desbloquea.' },
+  { l: 6, t: 'recv se bloquea hasta que el servidor conteste.' },
+  { l: 6, v: { respuesta: "b'Mensaje recibido'" }, t: 'Llega la respuesta del sendall del servidor.' },
+  { l: 7, t: 'Se imprime «Mensaje recibido».' },
+  { l: 8, v: { cliente: null, respuesta: null }, t: 'close: el sistema manda FIN y la conexión se cierra.' },
+]}>
+
+```python
+import socket, sys
+
+cliente = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+cliente.connect((sys.argv[1], int(sys.argv[2])))
+cliente.sendall("hola".encode("utf-8"))
+respuesta = cliente.recv(1024)
+print(respuesta.decode("utf-8"))
+cliente.close()
+```
+
+</Fragmento>
+
+</Paso>
+<Paso titulo="Servidor UDP">
+
+En orden: crear el socket UDP, atarlo al puerto y, en bucle, recibir un datagrama con su remitente y contestarle. Sin `listen`, sin `accept` y sin cerrar nada por cliente:
+
+<Fragmento archivo="servidor_udp.py" ejercicio="Unidad 2" ruta="Unidad-2/programaQueRecibeYDevuelveLaInfoASuRespectivoCliente23-11-2026.py" repo={REPO_PSP} depurar={[
+  { l: 3, v: { servidor: 'socket UDP, sin dirección' }, t: 'Se crea el socket: IPv4 y UDP.' },
+  { l: 4, v: { servidor: 'UNCONN 0.0.0.0:4444' }, t: 'bind lo ata al puerto. En UDP no hay listen: ss -ulnp lo enseña como UNCONN.' },
+  { l: 7, t: 'recvfrom se bloquea hasta que llegue un datagrama, de quien sea.' },
+  { l: 7, v: { datos: "b'hola'", addr: "('127.0.0.1', 50321)" }, t: 'Llega un datagrama. Junto con los datos viene la dirección de quien lo mandó: sin ella no sabríamos a quién contestar.' },
+  { l: 8, t: "Se imprime «('127.0.0.1', 50321): hola»." },
+  { l: 9, t: 'sendto manda «Echo: hola» a esa misma dirección. No hay conexión que cerrar.' },
+  { l: 7, v: { datos: "b'buenas'", addr: "('127.0.0.1', 50388)" }, t: 'Siguiente vuelta: llega un datagrama de otro cliente. El mismo socket atiende a todos.' },
+]}>
+
+```python
+import socket
+
+servidor = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+servidor.bind(("", 4444))
+
+while True:
+    datos, addr = servidor.recvfrom(65536)
+    print(f"{addr}: {datos.decode('utf-8')}")
+    servidor.sendto(f"Echo: {datos.decode('utf-8')}".encode("utf-8"), addr)
+```
+
+</Fragmento>
+
+</Paso>
+<Paso titulo="Cliente UDP">
+
+En orden: crear el socket UDP, preparar la dirección del servidor, enviar el datagrama, esperar la respuesta y cerrar. Sin `connect`:
+
+<Fragmento archivo="cliente_udp.py" ejercicio="Unidad 2" ruta="Unidad-2/clienteUDP.py" repo={REPO_PSP} depurar={[
+  { l: 3, v: { cliente: 'socket UDP, sin puerto todavía' }, t: 'Se crea el socket UDP.' },
+  { l: 4, v: { servidor: "('127.0.0.1', 4444)" }, t: 'La dirección del servidor, en una tupla. Se usará en cada sendto.' },
+  { l: 5, v: { cliente: 'socket UDP en el puerto 50321' }, t: 'sendto manda el datagrama. Como es el primer envío, el sistema le asigna ahora el puerto efímero. No hay saludo: el datagrama sale sin más.' },
+  { l: 6, t: 'recvfrom se bloquea esperando un datagrama. Si el servidor no está, se queda aquí para siempre (por eso existe settimeout).' },
+  { l: 6, v: { respuesta: "b'Echo: hola'", addr: "('127.0.0.1', 4444)" }, t: 'Llega el eco del servidor, con su dirección.' },
+  { l: 7, t: 'Se imprime «Echo: hola».' },
+  { l: 8, v: { cliente: null }, t: 'close libera el socket. No viaja ningún FIN: en UDP no hay conexión que cerrar.' },
+]}>
+
+```python
+import socket, sys
+
+cliente = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+servidor = (sys.argv[1], int(sys.argv[2]))
+cliente.sendto("hola".encode("utf-8"), servidor)
+respuesta, addr = cliente.recvfrom(65536)
+print(respuesta.decode("utf-8"))
+cliente.close()
+```
+
+</Fragmento>
+
+</Paso>
+</Pasos>
+
+#### Plantilla mínima para memorizar
+
+Las cuatro, juntas y sin nada más. Si recuerdas la tabla de arriba, se escriben solas:
+
+```python
+import socket
+
+# Servidor TCP
+s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+s.bind(("", 4444)); s.listen()
+conexion, addr = s.accept()
+datos = conexion.recv(1024); conexion.sendall(b"ok"); conexion.close()
+
+# Cliente TCP
+c = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+c.connect(("127.0.0.1", 4444))
+c.sendall(b"hola"); print(c.recv(1024)); c.close()
+
+# Servidor UDP
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.bind(("", 4444))
+datos, addr = s.recvfrom(65536); s.sendto(b"ok", addr)
+
+# Cliente UDP
+c = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+c.sendto(b"hola", ("127.0.0.1", 4444))
+print(c.recvfrom(65536)); c.close()
+```
+
+Prueba a completar el servidor TCP:
+
+<Puzle archivo="servidor_tcp.py" ejercicio="Unidad 2" piezas={[
+  { t: 'SOCK_STREAM', hueco: 1 },
+  { t: 'SOCK_DGRAM', porque: 'Es UDP. Con SOCK_DGRAM no hay listen ni accept: el resto del programa fallaría.' },
+  { t: '("", 4444)', hueco: 2 },
+  { t: '"", 4444', porque: 'bind recibe un solo argumento, una tupla. Hacen falta los paréntesis de dentro.' },
+  { t: 'listen', hueco: 3 },
+  { t: 'connect', porque: 'connect es del cliente, que llama. El servidor espera.' },
+  { t: 'accept', hueco: 4 },
+  { t: 'recvfrom', porque: 'recvfrom es de UDP. En TCP primero hay que aceptar la conexión, que da un socket nuevo.' },
+  { t: 'conexion', hueco: 5 },
+  { t: 's', porque: 's es el socket de escucha y nunca lleva datos. Se lee y se escribe por el que devolvió accept.' },
+  { t: 'encode', hueco: 6 },
+  { t: 'decode', porque: 'decode pasa de bytes a texto. Para enviar hay que ir de texto a bytes.' },
+]}>
+
+```python
+s = socket.socket(socket.AF_INET, socket.__1__)
+s.bind(__2__)
+s.__3__()
+conexion, addr = s.__4__()
+datos = __5__.recv(1024)
+__5__.sendall("Recibido".__6__("utf-8"))
+__5__.close()
+```
+
+</Puzle>
+
+Y el cliente UDP:
+
+<Puzle archivo="cliente_udp.py" ejercicio="Unidad 2" piezas={[
+  { t: 'SOCK_DGRAM', hueco: 1 },
+  { t: 'SOCK_STREAM', porque: 'Es TCP, y con TCP sendto sin conectar antes no funciona.' },
+  { t: 'sendto', hueco: 2 },
+  { t: 'sendall', porque: 'sendall no lleva destino. En UDP sin connect hay que indicarlo en cada envío con sendto.' },
+  { t: 'recvfrom', hueco: 3 },
+  { t: 'recv', porque: 'Funcionaría, pero perderías la dirección de quien contesta, que es justo lo que da recvfrom.' },
+  { t: '65536', hueco: 4 },
+  { t: '1024', porque: 'Si el datagrama mide más de 1024 octetos, el resto se pierde. En UDP se pide el máximo.' },
+]}>
+
+```python
+c = socket.socket(socket.AF_INET, socket.__1__)
+c.__2__("hola".encode("utf-8"), ("127.0.0.1", 4444))
+respuesta, addr = c.__3__(__4__)
+print(respuesta.decode("utf-8"))
+c.close()
+```
+
+</Puzle>
+
+### Errores típicos
+
+- **Mezclar las dos columnas**: `listen()` en un socket UDP, `recvfrom()` para leer de un socket de escucha TCP o `sendto()` en un cliente TCP. Repasa la tabla de arriba.
+- **Leer por el socket de escucha** en vez del que devolvió `accept()`.
+- **Olvidar `encode`/`decode`**: se envían `bytes`, se imprime texto.
+- **Arrancar el cliente antes que el servidor**: en TCP, `ConnectionRefusedError`; en UDP, el cliente se queda esperando en `recvfrom()` sin aviso.
+- **Olvidar `int()` en el puerto** que llega por `sys.argv`.
+
+### Prácticas de clase
+
+Los cuatro programas salen de `servidorAcceptRespuesta.py`, `servidorClienteParametros.py`, el servidor de eco UDP del 23/11 y `clienteUDP.py`, reducidos a lo imprescindible y con las erratas corregidas. El ejemplo de examen del 30/11 (`GET CODE PLEASE`) es el cliente TCP con otro mensaje.
+
+### Repaso rápido
+
+<details>
+<summary>¿Cuáles de los cuatro programas hacen `bind()`?</summary>
+
+Los dos servidores, porque son los que esperan en un puerto conocido. Los clientes reciben un puerto efímero del sistema.
+
+</details>
+<details>
+<summary>¿Qué llamadas solo existen en TCP?</summary>
+
+`listen()`, `accept()` y, con sentido de abrir conexión, `connect()`. En UDP `connect()` existe, pero no envía nada.
+
+</details>
+<details>
+<summary>En TCP, ¿qué llamada del cliente desbloquea el `accept()` del servidor? ¿Y el `recv()`?</summary>
+
+El `connect()` desbloquea el `accept()`, y el `sendall()` desbloquea el `recv()`.
+
+</details>
+<details>
+<summary>¿Qué pasa en el servidor TCP cuando el cliente hace `close()`?</summary>
+
+Llega un FIN y el siguiente `recv()` de esa conexión devuelve `b""`. Es la señal para cerrarla también.
+
+</details>
+
+### Fuentes
+
+- [socket, documentación de Python](https://docs.python.org/3/library/socket.html)
+- [Guía de programación con sockets, documentación de Python](https://docs.python.org/3/howto/sockets.html)
+- [nc(1), manual de OpenBSD netcat](https://man.openbsd.org/nc.1)

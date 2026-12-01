@@ -3,7 +3,8 @@ export const asignaturas = [
   { slug: 'acceso-a-datos', clase: 'ad', nombre: 'Acceso a Datos',
     sobre: 'De ficheros CSV a JPA y Spring, rehaciendo el mismo CRUD',
     entrada: 'Cómo guarda y recupera datos una aplicación Java. Todo el curso gira alrededor de un mismo CRUD de productos que se rehace cada vez que aprendemos una forma nueva de guardarlo.' },
-  { slug: 'servicios-y-procesos', clase: 'psp', nombre: 'Programación de Servicios y Procesos', sobre: 'Hilos, sincronización y sockets en Python' },
+  { slug: 'servicios-y-procesos', clase: 'psp', nombre: 'Programación de Servicios y Procesos', sobre: 'Hilos, sincronización y sockets en Python',
+    entrada: 'Cómo hace un programa varias cosas a la vez y cómo habla con otros por la red. Primero procesos e hilos en una sola máquina; después sockets TCP y UDP para que un cliente y un servidor se entiendan. Todo en Python, con los programas de clase.' },
   { slug: 'interfaces', clase: 'di', nombre: 'Desarrollo de Interfaces', sobre: 'Flutter: widgets, estado y componentes reutilizables' },
   { slug: 'despliegue', clase: 'daw', nombre: 'Despliegue de Aplicaciones Web', sobre: 'Git, nginx, Docker, Kamal, FTP, SSH, DNS y LDAP' },
   { slug: 'multimedia', clase: 'pmdm', nombre: 'Programación Multimedia y Dispositivos Móviles', sobre: 'React Native, multimedia y motores de videojuegos' },
@@ -21,7 +22,8 @@ export const pasosCrud = [
   { nombre: 'Spring', detalle: 'Una API REST con los cinco almacenes' },
 ];
 
-export const REPO_AD = 'https://github.com/alejandroDonGar/Acceso-a-Datos-2026---2027/';
+export const REPO_PSP = 'https://github.com/alejandroDonGar/Programacion-de-Servicios-y-Procesos/';
+export const REPO_AD ='https://github.com/alejandroDonGar/Acceso-a-Datos-2026---2027/';
 
 // Itinerario: los apartados del modelo de plan de empresa y la unidad que explica cada uno.
 // u = unidad (sin asignatura), a = anclaje del tema en esa página, t = texto del enlace.
