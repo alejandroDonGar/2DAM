@@ -1,0 +1,32 @@
+---
+import Esquema from '../Esquema.astro';
+// Las siete capas de OSI junto a las cuatro de TCP/IP
+const osi = ['Aplicación', 'Presentación', 'Sesión', 'Transporte', 'Red', 'Enlace de datos', 'Física'];
+const tcp = [
+  { t: 'Aplicación', n: 3, e: 'HTTP, DNS, SSH, tu programa' }, { t: 'Transporte', n: 1, e: 'TCP, UDP' },
+  { t: 'Internet', n: 1, e: 'IP' }, { t: 'Acceso a la red', n: 2, e: 'Ethernet, wifi' },
+];
+const alto = 34, y0 = 36;
+let usado = 0;
+const bloques = tcp.map(b => { const desde = usado; usado += b.n; return { ...b, y: y0 + desde * alto }; });
+---
+<Esquema titulo="Las capas de OSI y de TCP/IP" alto={y0 + 7 * alto + 10}
+  descripcion="OSI tiene siete capas: aplicación, presentación, sesión, transporte, red, enlace de datos y física. TCP/IP las agrupa en cuatro: aplicación reúne las tres primeras, transporte es la misma, internet equivale a red, y acceso a la red reúne enlace de datos y física."
+  pie="TCP/IP junta las tres capas de arriba de OSI en una y las dos de abajo en otra.">
+  <text x="125" y="22" text-anchor="middle" class="t-titulo">OSI</text>
+  <text x="365" y="22" text-anchor="middle" class="t-titulo">TCP/IP</text>
+  <text x="500" y="22" class="t-titulo">Ejemplos</text>
+  {osi.map((t, i) => (
+    <g>
+      <rect x="20" y={y0 + i * alto} width="210" height={alto - 4} rx="5" class="caja" />
+      <text x="125" y={y0 + i * alto + 20} text-anchor="middle">{7 - i}. {t}</text>
+    </g>
+  ))}
+  {bloques.map(b => (
+    <g>
+      <rect x="260" y={b.y} width="210" height={b.n * alto - 4} rx="5" class="caja-acento" />
+      <text x="365" y={b.y + (b.n * alto) / 2 + 3} text-anchor="middle">{b.t}</text>
+      <text x="500" y={b.y + (b.n * alto) / 2 + 3} class="t-suave">{b.e}</text>
+    </g>
+  ))}
+</Esquema>

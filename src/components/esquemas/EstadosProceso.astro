@@ -1,0 +1,31 @@
+---
+import Esquema from '../Esquema.astro';
+// Los cinco estados de un proceso y qué provoca cada cambio
+const cajas = [
+  { x: 10, y: 50, t: 'Nuevo' }, { x: 180, y: 50, t: 'Listo' },
+  { x: 410, y: 50, t: 'Ejecución', c: 'caja-acento' }, { x: 595, y: 50, t: 'Terminado' },
+  { x: 295, y: 180, t: 'Bloqueado' },
+];
+---
+<Esquema titulo="Los estados de un proceso" alto={245}
+  descripcion="De nuevo se pasa a listo cuando el sistema lo admite. De listo a ejecución cuando le toca la CPU, y de vuelta a listo si agota el quantum. De ejecución a terminado cuando acaba, o a bloqueado si espera algo. De bloqueado se vuelve siempre a listo."
+  pie="De bloqueado se vuelve a listo, nunca directo a ejecución.">
+  {cajas.map(({ x, y, t, c = 'caja' }) => (
+    <g>
+      <rect x={x} y={y} width="115" height="50" rx="8" class={c} />
+      <text x={x + 57} y={y + 30} text-anchor="middle">{t}</text>
+    </g>
+  ))}
+  <path d="M127 75 H176" class="trazo con-flecha" />
+  <text x="151" y="38" text-anchor="middle" class="t-suave">se admite</text>
+  <path d="M297 64 H406" class="trazo con-flecha" />
+  <text x="352" y="52" text-anchor="middle" class="t-suave">le toca la CPU</text>
+  <path d="M408 88 H299" class="trazo con-flecha" />
+  <text x="352" y="108" text-anchor="middle" class="t-suave">agota el quantum</text>
+  <path d="M527 75 H591" class="trazo con-flecha" />
+  <text x="559" y="64" text-anchor="middle" class="t-suave">acaba</text>
+  <path d="M468 102 V205 H414" class="trazo con-flecha" />
+  <text x="478" y="158" class="t-suave">espera disco, red, teclado…</text>
+  <path d="M293 205 H238 V104" class="trazo con-flecha" />
+  <text x="228" y="158" text-anchor="end" class="t-suave">llega lo que esperaba</text>
+</Esquema>

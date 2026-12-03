@@ -1,10 +1,10 @@
 ---
-titulo: Cliente-servidor y sockets
-etiqueta: UT2
-orden: 2
-entrada: Dos programas en dos máquinas que se hablan por la red. Qué hace falta para llegar a un proceso de otro equipo, TCP frente a UDP, y cómo se monta desde cero en Python un servidor y un cliente de cada tipo.
+titulo: Redes y sockets
+etiqueta: UT3
+orden: 3
+entrada: Programas de dos máquinas que se hablan. Cómo viajan los datos por la red, TCP frente a UDP, y cómo se monta en Python desde un cliente sencillo hasta un chat para varias personas.
 cuando: 26 oct. a 30 nov.
-ejercicios: servidor.py, servidorAccept*.py, servidorCliente*.py, examenEjemploClienteTCP.py, clienteUDP.py, servidores de eco y chat UDP y archivoServerUDP.py
+ejercicios: servidor*.py, examenEjemploClienteTCP.py, clienteUDP.py, los servidores de eco y chat UDP y archivoServerUDP.py (carpeta Unidad-2)
 ---
 import Fragmento from '../../../components/Fragmento.astro';
 import Pasos from '../../../components/Pasos.astro';
@@ -12,7 +12,224 @@ import Paso from '../../../components/Paso.astro';
 import Puzle from '../../../components/Puzle.astro';
 import Secuencia from '../../../components/esquemas/Secuencia.astro';
 import LlamadasTcp from '../../../components/esquemas/LlamadasTcp.astro';
+import CapasRed from '../../../components/esquemas/CapasRed.astro';
 import { REPO_PSP } from '../../../data/asignaturas';
+
+## Cómo es una red: capas y direcciones
+
+### Qué se ve
+
+> No visto en clase.
+
+Lo que hay debajo de un socket. Las capas por las que pasan los datos, las direcciones de cada una, cómo se lee una máscara de red y quién reparte las IP.
+
+### Conceptos
+
+#### Capas
+
+Mandar un dato por la red es un trabajo grande, así que se divide en capas. Cada una resuelve una parte y usa la de debajo sin saber cómo funciona. El modelo **OSI** tiene siete y se usa para estudiar. El modelo **TCP/IP** tiene cuatro y es el de Internet:
+
+<CapasRed />
+
+| Capa TCP/IP | De qué se encarga | Dirección que usa | El paquete se llama |
+|---|---|---|---|
+| **Aplicación** | Lo que se dicen los programas: HTTP, DNS, SSH o tu protocolo | Nombres, URL | Mensaje |
+| **Transporte** | Llevarlo al **programa** correcto: TCP o UDP | Puerto | Segmento (TCP) o datagrama (UDP) |
+| **Internet** | Llevarlo a la **máquina** correcta, aunque esté en otra red: IP | Dirección IP | Paquete |
+| **Acceso a la red** | Moverlo hasta el **siguiente aparato**: Ethernet, wifi | Dirección MAC | Trama |
+
+Cuando escribes un socket trabajas en la capa de aplicación. De las otras tres se ocupan el sistema operativo y la tarjeta de red.
+
+#### MAC: la dirección de la tarjeta
+
+La <mark>MAC</mark> identifica una tarjeta de red. Son 48 bits escritos en hexadecimal: `dc:85:de:b3:b5:82`. Solo vale **dentro de tu red local**. Para saber qué MAC tiene una IP, el equipo pregunta a todos con **ARP**: «¿quién tiene la 192.168.1.20?». Lo preguntado se guarda un rato, y se ve con `ip neigh`.
+
+#### IP y máscara
+
+Una dirección **IPv4** son 32 bits en cuatro números de 0 a 255. Una parte dice en qué **red** está y el resto qué **equipo** es. Dónde se corta lo dice la <mark>máscara</mark>. En `192.168.1.20/24` los primeros 24 bits son la red. Es lo mismo que escribir la máscara `255.255.255.0`.
+
+| En `192.168.1.0/24` | Valor |
+|---|---|
+| Dirección de la red | `192.168.1.0` |
+| Dirección de difusión (todos los equipos) | `192.168.1.255` |
+| Direcciones para equipos | De `.1` a `.254`: 2⁸ − 2 = 254 |
+
+La cuenta es siempre 2 elevado a los bits que quedan, menos 2. Con `/26` quedan 6 bits: 64 − 2 = 62 equipos.
+
+Si el destino está en tu red, se le envía directamente. Si no, va a la <mark>puerta de enlace</mark>, que suele ser el router.
+
+#### IP especiales
+
+| Dirección | Qué es |
+|---|---|
+| `127.0.0.1` | Tu propio equipo (*loopback*, `localhost`) |
+| `0.0.0.0` | En un `bind`, «por todas mis tarjetas de red» |
+| `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` | Privadas: se repiten en muchas casas y no circulan por Internet |
+| `169.254.0.0/16` | El equipo no ha conseguido IP y se ha puesto una |
+
+Como las privadas se repiten, el router cambia tu IP privada por la pública al salir a Internet. Se llama **NAT**. Por eso nadie de fuera puede conectarse a un servidor de tu casa sin abrir antes un puerto en el router.
+
+IPv4 se queda corta: 32 bits dan unos 4300 millones de direcciones. **IPv6** usa 128 bits y se escribe así: `2001:db8::7334`. Su *loopback* es `::1`.
+
+#### DHCP: quién te da la IP
+
+Al conectarte a una wifi, un servidor **DHCP** (casi siempre el router) te presta una IP durante un tiempo. También te da la máscara, la puerta de enlace y los servidores DNS.
+
+### Código paso a paso
+
+Para ver los datos de tu equipo:
+
+```bash
+ip -br addr            # tus tarjetas, con IP y máscara
+ip route               # la línea «default» es la puerta de enlace
+ip neigh               # las MAC que ya conoce
+```
+
+El módulo `ipaddress` hace las cuentas de red. Sirve para comprobar los ejercicios hechos a mano:
+
+```python
+# cuentas_red.py
+import ipaddress
+
+red = ipaddress.ip_network("192.168.1.64/26")
+print("Máscara:   ", red.netmask)
+print("Difusión:  ", red.broadcast_address)
+print("Equipos:   ", red.num_addresses - 2)
+equipos = list(red.hosts())
+print("Del", equipos[0], "al", equipos[-1])
+
+ip = ipaddress.ip_address("192.168.1.100")
+print(ip in red, ip.is_private)           # True True
+```
+
+### Errores típicos
+
+- **Dar a un equipo la primera o la última dirección.** Son la de la red y la de difusión.
+- **Pensar que la MAC viaja hasta el destino.** Cambia en cada salto. La IP de destino es la que se mantiene.
+- **Hacer `bind` a `127.0.0.1` y probar desde otro equipo.** Solo se puede entrar desde la misma máquina. Para todos, `0.0.0.0` o `""`.
+- **Confundir `0.0.0.0` con una dirección a la que conectarse.** Es para escuchar.
+
+### Repaso rápido
+
+<details>
+<summary>¿Cuántos equipos caben en una red `/28`?</summary>
+
+Quedan 4 bits: 2⁴ − 2 = 14.
+
+</details>
+<details>
+<summary>¿Están en la misma red `192.168.1.10/24` y `192.168.2.10/24`?</summary>
+
+No. Con `/24` la red son los tres primeros números, y `192.168.1` y `192.168.2` son distintas. Se hablan a través del router.
+
+</details>
+<details>
+<summary>¿En qué capa está el puerto?</summary>
+
+En la de transporte.
+
+</details>
+
+### Fuentes
+
+- [RFC 1122, las capas de Internet](https://www.rfc-editor.org/rfc/rfc1122)
+- [RFC 1918, direcciones privadas](https://www.rfc-editor.org/rfc/rfc1918)
+- [ipaddress, documentación de Python](https://docs.python.org/3/library/ipaddress.html)
+
+## Nombres: DNS y URL
+
+### Qué se ve
+
+> No visto en clase.
+
+Cómo se pasa de un nombre como `www.python.org` a una dirección IP, cómo se hace desde Python y qué partes tiene una URL.
+
+### Conceptos
+
+#### DNS
+
+La red solo entiende direcciones IP. <mark>DNS</mark> (*Domain Name System*) es la agenda que traduce los nombres. Está repartida por muchos servidores y se lee **de derecha a izquierda**. Para `www.python.org` se pregunta quién lleva `org`, después quién lleva `python.org` y este último dice la IP de `www`.
+
+Ese recorrido lo hace por ti el servidor DNS que te dio el router. La respuesta se guarda un tiempo para no repetirlo.
+
+Antes de preguntar fuera, el equipo mira el fichero `hosts`: `/etc/hosts` en Linux y `C:\Windows\System32\drivers\etc\hosts` en Windows. Ahí está escrito que `localhost` es `127.0.0.1`.
+
+| Registro | Qué dice |
+|---|---|
+| `A` | La IPv4 de un nombre |
+| `AAAA` | La IPv6 |
+| `CNAME` | Que un nombre es otro nombre |
+| `MX` | Qué servidor recibe el correo |
+
+#### Las partes de una URL
+
+En `https://tienda.ejemplo.es:8443/ropa/buscar?talla=m#ofertas`:
+
+| Parte | Valor |
+|---|---|
+| Protocolo | `https` |
+| Nombre | `tienda.ejemplo.es` |
+| Puerto | `8443`. Si no se pone, es 443 en `https` y 80 en `http` |
+| Ruta | `/ropa/buscar` |
+| Parámetros | `talla=m` |
+| Fragmento | `ofertas`. Se queda en el navegador, no se envía |
+
+### Código paso a paso
+
+Las IP de un nombre. `getaddrinfo` da las IPv4 y las IPv6; `gethostbyname` es más corta, pero solo da una IPv4:
+
+```python
+# nombre_a_ip.py
+import socket, sys
+
+nombre = sys.argv[1] if len(sys.argv) > 1 else "www.python.org"
+try:
+    respuestas = socket.getaddrinfo(nombre, 443, type=socket.SOCK_STREAM)
+    for familia, _, _, _, direccion in respuestas:
+        print(familia.name, direccion[0])
+except socket.gaierror as e:              # el nombre no existe o no hay red
+    print(f"No encuentro {nombre}: {e}")
+```
+
+Partir una URL sin hacerlo a mano:
+
+```python
+# partes_url.py
+from urllib.parse import urlsplit, parse_qs
+
+u = urlsplit("https://tienda.ejemplo.es:8443/ropa/buscar?talla=m#ofertas")
+print(u.scheme, u.hostname, u.port, u.path)
+print(parse_qs(u.query))                  # {'talla': ['m']}
+```
+
+No hace falta traducir antes de conectar. `cliente.connect(("www.python.org", 443))` acepta el nombre y busca la IP por dentro.
+
+### Errores típicos
+
+- **Pasar una URL entera a `connect`.** Solo acepta el nombre o la IP: `"www.python.org"`, sin `https://` ni barra.
+- **No capturar `socket.gaierror`.** Es el error de nombre no encontrado, y salta también sin conexión a Internet.
+- **Suponer que un nombre tiene una sola IP.** Los sitios grandes tienen varias y cambian.
+
+### Repaso rápido
+
+<details>
+<summary>¿Qué mira el equipo antes de preguntar al servidor DNS?</summary>
+
+Normalmente, el fichero `hosts` y las respuestas que ya tiene guardadas.
+
+</details>
+<details>
+<summary>¿Qué puerto usa `http://ejemplo.es/`?</summary>
+
+El 80, que es el de `http` cuando no se escribe otro.
+
+</details>
+
+### Fuentes
+
+- [RFC 1034, conceptos de DNS](https://www.rfc-editor.org/rfc/rfc1034)
+- [socket.getaddrinfo, documentación de Python](https://docs.python.org/3/library/socket.html#socket.getaddrinfo)
+- [urllib.parse, documentación de Python](https://docs.python.org/3/library/urllib.parse.html)
 
 ## Cliente-servidor sobre TCP/IP
 
@@ -22,7 +239,7 @@ Las ideas de red que hacen falta antes de escribir un socket. Qué datos identif
 
 ### Conceptos
 
-En la <mark>arquitectura cliente-servidor</mark> hay dos papeles. El **servidor** arranca primero y se queda esperando en un puerto conocido. El **cliente** es quien **inicia** la comunicación cuando necesita algo. Un servidor web es el ejemplo de siempre: escucha en el puerto 80 y atiende cada petición, normalmente con un hilo por cliente, como se contó en la UT1.
+En la <mark>arquitectura cliente-servidor</mark> hay dos papeles. El **servidor** arranca primero y se queda esperando en un puerto conocido. El **cliente** es quien **inicia** la comunicación cuando necesita algo. Un servidor web es el ejemplo de siempre: escucha en el puerto 80 y atiende cada petición, normalmente con un hilo por cliente, como se contó en la UT2.
 
 #### Tres datos para llegar a un proceso
 
@@ -44,7 +261,7 @@ El puerto TCP 53 y el UDP 53 son dos puertos distintos: un segmento TCP nunca ll
 | Unidad | Un **flujo** de octetos, sin fronteras entre mensajes | **Datagramas**: cada envío llega entero o no llega |
 | Uso típico | Web, SSH, correo, bases de datos | DNS, streaming, juegos, voz |
 
-<mark>TCP</mark> está definido hoy en el RFC 9293, que en 2022 sustituyó al histórico RFC 793. <mark>UDP</mark> está en el RFC 768, de tres páginas: su cabecera solo tiene puerto de origen, puerto de destino, longitud y suma de comprobación. Esa diferencia de tamaño ya cuenta la historia: TCP hace mucho trabajo para que los datos lleguen bien, y UDP casi ninguno, a cambio de ser más ligero y rápido.
+<mark>TCP</mark> está definido hoy en el RFC 9293, que en 2022 sustituyó al histórico RFC 793. <mark>UDP</mark> está en el RFC 768, de tres páginas: su cabecera solo tiene puerto de origen, puerto de destino, longitud y suma de comprobación. TCP hace mucho trabajo para que los datos lleguen bien, y UDP casi ninguno, a cambio de ser más ligero y rápido.
 
 #### Abrir una conexión TCP
 
@@ -219,7 +436,7 @@ servidor.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
 #### Un cliente cada vez
 
-Este servidor está bloqueado en el `recv()` del primer cliente y no vuelve al `accept()` hasta terminar con él. Si el primero no escribe, el segundo espera. En clase se vio así: el segundo `nc` **conectaba** (el sistema hace el saludo y lo deja en la cola), pero el programa no lo atendía. La solución es la de la UT1: el hilo principal solo hace `accept()` y pasa cada conexión a un hilo nuevo.
+Este servidor está bloqueado en el `recv()` del primer cliente y no vuelve al `accept()` hasta terminar con él. Si el primero no escribe, el segundo espera. En clase se vio así: el segundo `nc` **conectaba** (el sistema hace el saludo y lo deja en la cola), pero el programa no lo atendía. La solución es usar hilos: el principal solo hace `accept()` y pasa cada conexión a un hilo nuevo.
 
 ```python
 import threading
@@ -234,7 +451,7 @@ while True:
     threading.Thread(target=atender, args=(conexion, addr)).start()
 ```
 
-Con un `Semaphore(n)` se limita cuántos se atienden a la vez. El servidor concurrente se trabajará a fondo en la UT4.
+Con un `Semaphore(n)` se limita cuántos se atienden a la vez. El tema «Varios clientes a la vez» lo monta entero.
 
 #### Para ir más allá
 
@@ -350,7 +567,7 @@ El cliente **no hace `bind()` ni `listen()`**: no espera a nadie, es él quien l
 | Servidor | Cliente |
 |---|---|
 | `socket()` | `socket()` |
-| `bind()` + `listen()` | — |
+| `bind()` + `listen()` | (ninguna) |
 | `accept()` → socket nuevo | `connect((ip, puerto))` → el mismo socket queda conectado |
 | `recv()` / `sendall()` con `conexion` | `sendall()` / `recv()` con `cliente` |
 | `conexion.close()` | `cliente.close()` |
@@ -459,6 +676,296 @@ Porque todo lo de `sys.argv` es texto y el puerto de la tupla tiene que ser un e
 
 - [socket.connect y create_connection, documentación de Python](https://docs.python.org/3/library/socket.html#socket.socket.connect)
 - [sys.argv, documentación de Python](https://docs.python.org/3/library/sys.html#sys.argv)
+
+## Mensajes completos en TCP
+
+### Qué se ve
+
+> No visto en clase.
+
+TCP entrega los octetos en orden, pero no sabe dónde acaba un mensaje y empieza otro. Aquí se ve por qué un `recv()` puede traer medio mensaje, o dos juntos, y las dos formas de arreglarlo.
+
+### Conceptos
+
+TCP es un **flujo**, como el agua de una tubería. Si el cliente hace `sendall(b"hola")` y `sendall(b"adios")`, el servidor puede recibir `b"holaadios"` de una vez, o `b"ho"` y `b"laadios"`. Todo llega y en orden, pero los cortes no se conservan.
+
+En tu equipo, con mensajes cortos, casi siempre sale bien. El fallo aparece con mensajes largos o por una red de verdad. Por eso cliente y servidor tienen que **acordar cómo se separan los mensajes**:
+
+| Forma | Cómo es | Cuándo usarla |
+|---|---|---|
+| **Una marca al final** | Cada mensaje acaba en `\n` | Texto: chats, órdenes |
+| **El tamaño delante** | Primero 4 octetos con la longitud, después los datos | Cualquier cosa, también ficheros |
+| **Cerrar la conexión** | Se lee hasta que `recv` da `b""` | Un único mensaje por conexión |
+
+#### Leer por líneas
+
+<mark>`conexion.makefile("r", encoding="utf-8")`</mark> convierte el socket en algo que se lee como un fichero. `readline()` espera hasta tener una línea entera, y un `for` las recorre hasta que el otro lado cierra.
+
+#### Poner el tamaño delante
+
+`len(datos).to_bytes(4, "big")` escribe la longitud en 4 octetos. El que recibe lee primero esos 4 y ya sabe cuántos faltan. Como un `recv(n)` puede devolver **menos** de `n`, hay que repetirlo hasta juntarlos todos.
+
+### Código paso a paso
+
+`socket.socketpair()` da dos sockets ya conectados entre sí. Viene muy bien para probar sin abrir dos terminales. Primero, el problema:
+
+```python
+# mensajes_pegados.py
+import socket
+
+a, b = socket.socketpair()
+a.sendall(b"hola")
+a.sendall(b"adios")
+print(b.recv(1024))                       # b'holaadios': llegan pegados
+```
+
+La solución con el tamaño delante. Estas tres funciones valen para cualquier programa:
+
+```python
+# con_tamano.py
+import socket
+
+def recibir_exacto(s, n):
+    datos = b""
+    while len(datos) < n:
+        trozo = s.recv(n - len(datos))    # puede dar menos de lo pedido
+        if not trozo:
+            raise ConnectionError("El otro lado ha cerrado a medias")
+        datos += trozo
+    return datos
+
+def enviar(s, texto):
+    datos = texto.encode("utf-8")
+    s.sendall(len(datos).to_bytes(4, "big") + datos)
+
+def recibir(s):
+    tamano = int.from_bytes(recibir_exacto(s, 4), "big")
+    return recibir_exacto(s, tamano).decode("utf-8")
+
+a, b = socket.socketpair()
+enviar(a, "hola")
+enviar(a, "adiós")
+print(recibir(b))                         # hola
+print(recibir(b))                         # adiós
+```
+
+### Errores típicos
+
+- **Creer que un `sendall` es un `recv`.** Solo se cumple con UDP.
+- **Contar letras en lugar de octetos.** `"adiós"` tiene 5 letras y 6 octetos en UTF-8. La longitud se mide después de `encode`.
+- **Hacer `decode` de un trozo suelto.** Si el corte cae en mitad de una «ó», salta `UnicodeDecodeError`. Se juntan los octetos y se decodifica al final.
+- **Fiarse del tamaño que manda el otro.** En un servidor de verdad se pone un máximo, para que nadie pida 4 GB de memoria.
+
+### Repaso rápido
+
+<details>
+<summary>El servidor hace `recv(1024)` y el cliente ha enviado 3000 octetos. ¿Qué pasa con el resto?</summary>
+
+Espera en el sistema y sale en los siguientes `recv`. Puede que el primero traiga incluso menos de 1024.
+
+</details>
+<details>
+<summary>¿Cómo se sabe que el otro lado ha cerrado?</summary>
+
+`recv()` devuelve `b""`.
+
+</details>
+
+### Fuentes
+
+- [Guía de programación con sockets, documentación de Python](https://docs.python.org/3/howto/sockets.html)
+- [socket.makefile y socketpair, documentación de Python](https://docs.python.org/3/library/socket.html#socket.socket.makefile)
+
+## Varios clientes a la vez: eco y chat
+
+### Qué se ve
+
+> No visto en clase.
+
+El servidor TCP de antes atendía a un cliente y los demás esperaban. Este atiende a todos juntando los hilos de la UT2 con los sockets. Después se convierte en un chat y se ven dos formas más cortas de montarlo.
+
+### Conceptos
+
+El reparto es siempre el mismo: el **hilo principal** solo hace `accept()`, y cada conexión se entrega a un **hilo nuevo** que habla con ese cliente hasta que se va.
+
+| Forma | Cómo atiende | Cuándo usarla |
+|---|---|---|
+| Un hilo por cliente | `Thread` tras cada `accept()` | Decenas de clientes. La más fácil de entender |
+| Grupo de hilos | `ThreadPoolExecutor(50)` | Para poner un máximo |
+| `socketserver` | La librería hace el `accept` y los hilos | Menos código |
+| `asyncio` | Un solo hilo que se turna | Miles de clientes casi siempre callados |
+
+En un chat los hilos comparten la **lista de clientes**. Es una región crítica: uno puede estar recorriéndola mientras otro borra a quien acaba de salir. Se protege con un `Lock`.
+
+Un cliente puede irse de dos maneras. Si cierra bien, `recv()` devuelve `b""` o se acaban las líneas. Si se corta de golpe, salta `ConnectionResetError`. El servidor tiene que aguantar las dos.
+
+### Código paso a paso
+
+<Pasos nombre="Del eco al chat">
+<Paso titulo="1. Eco con hilos">
+
+Devuelve cada línea que recibe, a todos los clientes que se conecten:
+
+```python
+# eco_hilos.py
+import socket, threading
+
+def atender(conexion, addr):
+    with conexion:                        # cierra al salir, pase lo que pase
+        while datos := conexion.recv(1024):       # b"" termina el bucle
+            conexion.sendall(datos)
+    print(f"{addr} se ha ido", flush=True)
+
+with socket.create_server(("", 4444)) as servidor:
+    while True:
+        conexion, addr = servidor.accept()        # el principal solo acepta
+        threading.Thread(target=atender, args=(conexion, addr), daemon=True).start()
+```
+
+Pruébalo con `nc 127.0.0.1 4444` en dos terminales a la vez.
+
+</Paso>
+<Paso titulo="2. Servidor de chat">
+
+La primera línea de cada cliente es su nombre. Lo demás se reenvía al resto:
+
+```python
+# chat_servidor.py
+import socket, threading
+
+clientes = {}                             # conexión: nombre
+llave = threading.Lock()
+
+def difundir(texto, menos=None):
+    with llave:                           # nadie toca el diccionario mientras se recorre
+        for c in clientes:
+            if c is not menos:
+                try:
+                    c.sendall(f"{texto}\n".encode("utf-8"))
+                except OSError:
+                    pass                  # se acaba de ir: su hilo lo borrará
+
+def atender(conexion):
+    nombre = "Anónimo"
+    with conexion, conexion.makefile("r", encoding="utf-8") as lineas:
+        try:
+            nombre = lineas.readline().strip() or nombre
+            with llave:
+                clientes[conexion] = nombre
+            difundir(f"{nombre} ha entrado", conexion)
+            for linea in lineas:          # acaba cuando el cliente cierra
+                difundir(f"{nombre}: {linea.strip()}", conexion)
+        except ConnectionResetError:
+            pass                          # se ha cortado de golpe
+        finally:
+            with llave:
+                clientes.pop(conexion, None)
+            difundir(f"{nombre} ha salido")
+
+with socket.create_server(("", 4444)) as servidor:
+    while True:
+        conexion, _ = servidor.accept()
+        threading.Thread(target=atender, args=(conexion,), daemon=True).start()
+```
+
+</Paso>
+<Paso titulo="3. Cliente de chat">
+
+Necesita dos hilos: uno espera lo que escribes y otro lo que llega. Con uno solo, no verías mensajes hasta pulsar Intro:
+
+```python
+# chat_cliente.py
+import socket, sys, threading
+
+cliente = socket.create_connection((sys.argv[1], 4444))
+
+def escuchar():
+    for linea in cliente.makefile("r", encoding="utf-8"):
+        print(linea, end="", flush=True)
+
+threading.Thread(target=escuchar, daemon=True).start()     # daemon: no impide salir
+
+cliente.sendall(f"{input('Tu nombre: ')}\n".encode("utf-8"))
+while (texto := input()) != "salir":
+    cliente.sendall(f"{texto}\n".encode("utf-8"))
+cliente.close()
+```
+
+Se usa con `python3 chat_cliente.py 127.0.0.1`.
+
+</Paso>
+<Paso titulo="4. Eco con socketserver">
+
+La librería se encarga del `accept` y de los hilos. Solo se escribe qué hacer con cada cliente:
+
+```python
+# eco_socketserver.py
+import socketserver
+
+class Eco(socketserver.StreamRequestHandler):
+    def handle(self):                     # se ejecuta una vez por cliente, en su hilo
+        for linea in self.rfile:          # rfile: lo que llega, por líneas
+            self.wfile.write(linea)       # wfile: lo que se envía
+
+class Servidor(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True            # evita «Address already in use»
+
+with Servidor(("", 4444), Eco) as servidor:
+    servidor.serve_forever()
+```
+
+</Paso>
+<Paso titulo="5. Eco con asyncio">
+
+Un solo hilo para todos. Mientras un cliente no escribe, se atiende a otro:
+
+```python
+# eco_asyncio.py
+import asyncio
+
+async def atender(lector, escritor):
+    while linea := await lector.readline():       # b"" cuando el cliente cierra
+        escritor.write(linea)
+        await escritor.drain()            # espera si el cliente va lento
+    escritor.close()
+
+async def main():
+    servidor = await asyncio.start_server(atender, "", 4444)
+    async with servidor:
+        await servidor.serve_forever()
+
+asyncio.run(main())
+```
+
+</Paso>
+</Pasos>
+
+### Errores típicos
+
+- **Atender al cliente en el hilo principal.** Mientras hablas con uno no vuelves al `accept()`.
+- **Recorrer la lista de clientes sin `Lock`.** Si alguien entra o sale en ese momento, salta `RuntimeError: dictionary changed size during iteration`.
+- **No comprobar el `b""`.** El bucle sigue girando a toda velocidad con mensajes vacíos.
+- **Dejar que un cliente caído tumbe el envío a los demás.** De ahí el `try` dentro del `for`.
+
+### Repaso rápido
+
+<details>
+<summary>¿Por qué el cliente del chat necesita dos hilos?</summary>
+
+`input()` y la lectura del socket bloquean. Con un solo hilo, mientras espera una cosa no atiende la otra.
+
+</details>
+<details>
+<summary>¿Qué recurso comparten los hilos del servidor de chat?</summary>
+
+El diccionario de clientes. Por eso todos lo tocan con la llave cogida.
+
+</details>
+
+### Fuentes
+
+- [socketserver, documentación de Python](https://docs.python.org/3/library/socketserver.html)
+- [Streams de asyncio, documentación de Python](https://docs.python.org/3/library/asyncio-stream.html)
 
 ## Sockets UDP
 
@@ -632,6 +1139,112 @@ Porque cliente y servidor lo acuerdan, por ejemplo con un datagrama vacío como 
 
 - [socket: recvfrom, sendto y settimeout, documentación de Python](https://docs.python.org/3/library/socket.html#socket.socket.recvfrom)
 - [RFC 768, User Datagram Protocol](https://www.rfc-editor.org/rfc/rfc768)
+
+## UDP con reintentos y difusión
+
+### Qué se ve
+
+> No visto en clase.
+
+Dos cosas que UDP deja en tus manos. Una es volver a preguntar si la respuesta no llega. La otra es enviar un mismo mensaje a todos los equipos de la red, algo que TCP no puede hacer.
+
+### Conceptos
+
+#### Reintentar
+
+Si un datagrama se pierde, `recvfrom()` espera para siempre. La solución es poner un límite con `settimeout(1)` y, si no llega nada, **enviar otra vez**. Tras varios intentos se da por perdido. DNS funciona así.
+
+Hay un detalle: quizá la pregunta llegó y lo que se perdió fue la respuesta. Entonces el servidor recibe la pregunta **dos veces**. Para una consulta da igual, pero para «cobra 10 euros» no. Por eso se le pone un **número** a cada petición y el servidor ignora las repetidas.
+
+#### Difusión y multidifusión
+
+| Tipo | A quién llega | Dirección |
+|---|---|---|
+| *Unicast* | A un equipo | Su IP |
+| *Broadcast* (difusión) | A todos los de la red local | `255.255.255.255` o la de tu red, como `192.168.1.255` |
+| *Multicast* (multidifusión) | A los que se han apuntado a un grupo | De `224.0.0.0` a `239.255.255.255` |
+
+La difusión sirve para **encontrar** algo sin saber su IP: «¿hay alguna impresora?». Los routers no la dejan pasar a otras redes. Para usarla hay que pedir permiso al sistema con `SO_BROADCAST`.
+
+### Código paso a paso
+
+Un cliente que insiste tres veces. Pruébalo con el servidor UDP de eco y también sin servidor:
+
+```python
+# udp_reintentos.py
+import socket
+
+servidor = ("127.0.0.1", 4444)
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+    s.settimeout(1)                       # recvfrom espera un segundo como mucho
+    for intento in range(1, 4):
+        s.sendto(b"hola", servidor)
+        try:
+            respuesta, _ = s.recvfrom(65536)
+            print(respuesta.decode("utf-8"))
+            break
+        except TimeoutError:
+            print(f"Intento {intento}: sin respuesta")
+    else:                                 # solo si el for acaba sin break
+        print("Lo dejo, no contesta nadie")
+```
+
+Encontrar servidores en la red. El que busca grita y los que escuchan contestan:
+
+```python
+# anuncio_servidor.py
+import socket
+
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+    s.bind(("", 5555))
+    while True:
+        datos, addr = s.recvfrom(1024)
+        if datos == b"HAY ALGUIEN?":
+            s.sendto(socket.gethostname().encode("utf-8"), addr)
+```
+
+```python
+# buscar_servidores.py
+import socket
+
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)    # sin esto, PermissionError
+    s.settimeout(2)
+    s.sendto(b"HAY ALGUIEN?", ("255.255.255.255", 5555))
+    try:
+        while True:                       # pueden contestar varios
+            nombre, addr = s.recvfrom(1024)
+            print(f"{nombre.decode('utf-8')} está en {addr[0]}")
+    except TimeoutError:
+        print("Fin de la búsqueda")
+```
+
+### Errores típicos
+
+- **Usar UDP sin `settimeout`.** Un solo datagrama perdido deja el programa parado.
+- **Reintentar algo que no se puede repetir.** Numera las peticiones.
+- **Esperar que la difusión llegue a Internet.** Se queda en la red local, y algunas wifi públicas la bloquean.
+
+### Repaso rápido
+
+<details>
+<summary>¿Por qué TCP no puede hacer difusión?</summary>
+
+TCP necesita una conexión entre dos extremos concretos. La difusión va a muchos a la vez.
+
+</details>
+<details>
+<summary>¿Por qué el servidor puede recibir dos veces la misma petición?</summary>
+
+Se perdió la respuesta y el cliente, que no sabe si llegó la pregunta, la ha repetido.
+
+</details>
+
+### Fuentes
+
+- [socket: settimeout y setsockopt, documentación de Python](https://docs.python.org/3/library/socket.html#socket.socket.settimeout)
+- [RFC 919, difusión en IP](https://www.rfc-editor.org/rfc/rfc919)
+- [ip(7), manual de Linux](https://man7.org/linux/man-pages/man7/ip.7.html)
 
 ## Montarlo desde cero (para el examen)
 
@@ -912,3 +1525,128 @@ Llega un FIN y el siguiente `recv()` de esa conexión devuelve `b""`. Es la señ
 - [socket, documentación de Python](https://docs.python.org/3/library/socket.html)
 - [Guía de programación con sockets, documentación de Python](https://docs.python.org/3/howto/sockets.html)
 - [nc(1), manual de OpenBSD netcat](https://man.openbsd.org/nc.1)
+
+## Ejercicios de redes y sockets
+
+### Qué se ve
+
+Cinco ejercicios con solución. El cuarto junta casi todo el tema: protocolo propio, varios clientes y mensajes por líneas. Los servidores se pueden probar con `nc 127.0.0.1 4444`.
+
+### Enunciados y soluciones
+
+<details>
+<summary>1. Un equipo tiene la IP 10.20.30.140/27. Di la dirección de su red, la de difusión y cuántos equipos caben.</summary>
+
+Con `/27` quedan 5 bits, así que las redes van de 32 en 32: 0, 32, 64, 96, **128**, 160… El 140 cae en la que empieza en 128.
+
+La red es `10.20.30.128`, la difusión es `10.20.30.159` y caben 32 − 2 = **30** equipos.
+
+</details>
+<details>
+<summary>2. Un servidor TCP que reciba una frase y conteste cuántas vocales tiene.</summary>
+
+```python
+# vocales.py
+import socket
+
+with socket.create_server(("", 4444)) as servidor:
+    while True:
+        conexion, _ = servidor.accept()
+        with conexion:
+            frase = conexion.recv(1024).decode("utf-8")
+            total = sum(letra in "aeiouáéíóúü" for letra in frase.lower())
+            conexion.sendall(f"{total} vocales\n".encode("utf-8"))
+```
+
+</details>
+<details>
+<summary>3. Un servidor que vaya sumando los números que recibe, uno por línea, y mande el total al recibir un 0.</summary>
+
+```python
+# sumador.py
+import socket
+
+with socket.create_server(("", 4444)) as servidor:
+    while True:
+        conexion, _ = servidor.accept()
+        with conexion, conexion.makefile("r", encoding="utf-8") as lineas:
+            total = 0
+            for linea in lineas:
+                try:
+                    n = int(linea)
+                except ValueError:
+                    conexion.sendall("Eso no es un número\n".encode("utf-8"))
+                    continue
+                if n == 0:
+                    conexion.sendall(f"Total: {total}\n".encode("utf-8"))
+                    break
+                total += n
+```
+
+Leer por líneas evita el problema de los números pegados. Con `recv`, un `12` y un `3` podrían llegar como `123`.
+
+</details>
+<details>
+<summary>4. «Adivina el número» para varios jugadores. Cada uno tiene su número secreto del 1 al 100. Escribe primero el protocolo.</summary>
+
+Antes de programar se acuerda qué se dicen. Un mensaje por línea:
+
+| El cliente envía | El servidor contesta |
+|---|---|
+| Un número | `MAYOR` si el secreto es mayor, `MENOR` si es menor |
+| El número correcto | `ACIERTO` y los intentos, y cierra |
+| Otra cosa | `ERROR` |
+
+```python
+# adivina.py
+import random, socket, threading
+
+def jugar(conexion):
+    with conexion, conexion.makefile("r", encoding="utf-8") as lineas:
+        secreto, intentos = random.randint(1, 100), 0
+        for linea in lineas:
+            if not linea.strip().isdecimal():
+                respuesta = "ERROR"
+            else:
+                n = int(linea)
+                intentos += 1
+                if n == secreto:
+                    conexion.sendall(f"ACIERTO {intentos}\n".encode("utf-8"))
+                    return
+                respuesta = "MAYOR" if secreto > n else "MENOR"
+            conexion.sendall(f"{respuesta}\n".encode("utf-8"))
+
+with socket.create_server(("", 4444)) as servidor:
+    while True:
+        conexion, _ = servidor.accept()
+        threading.Thread(target=jugar, args=(conexion,), daemon=True).start()
+```
+
+No hay `Lock` porque nada se comparte: el secreto y los intentos son variables locales de cada hilo.
+
+</details>
+<details>
+<summary>5. Di qué puertos TCP del 1 al 1024 están abiertos en tu propio equipo.</summary>
+
+```python
+# puertos_abiertos.py
+import socket
+from concurrent.futures import ThreadPoolExecutor
+
+def abierto(puerto):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.5)
+        return s.connect_ex(("127.0.0.1", puerto)) == 0     # 0: ha conectado
+
+puertos = range(1, 1025)
+with ThreadPoolExecutor(50) as grupo:
+    print([p for p, ok in zip(puertos, grupo.map(abierto, puertos)) if ok])
+```
+
+`connect_ex` hace lo mismo que `connect`, pero devuelve un número en vez de lanzar un error. Pruébalo solo con tus equipos. Hacerlo con los de otros sin permiso te puede traer problemas.
+
+</details>
+
+### Fuentes
+
+- [socket, documentación de Python](https://docs.python.org/3/library/socket.html)

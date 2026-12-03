@@ -188,6 +188,7 @@ figure.codigo pre { margin: 0; padding: 14px 16px; overflow-x: auto; line-height
 .prosa h2 { counter-increment: tema; font-size: 1.7rem; border-top: 1px solid var(--linea); padding-top: 2rem; margin: 3.5rem 0 .4em; max-width: none; scroll-margin-top: 16px; }
 .prosa h2::before { content: counter(tema); color: var(--suave); font-weight: 500; margin-right: .6em; font-variant-numeric: tabular-nums; }
 .prosa h3 { font-size: 1.12rem; margin: 2.2rem 0 .6rem; scroll-margin-top: 16px; }
+.prosa :not(pre) > code, figure.codigo figcaption span { overflow-wrap: anywhere; }  /* URL y nombres largos en el móvil */
 .prosa h4 { font-size: 1rem; margin: 1.6rem 0 .4rem; }
 .prosa li { margin-bottom: .35em; }
 .prosa blockquote { margin: 1.2rem 0; padding: 2px 0 2px 16px; border-left: 3px solid var(--resaltador); color: var(--suave); }

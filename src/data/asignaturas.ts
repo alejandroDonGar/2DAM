@@ -4,7 +4,7 @@ export const asignaturas = [
     sobre: 'De ficheros CSV a JPA y Spring, rehaciendo el mismo CRUD',
     entrada: 'Cómo guarda y recupera datos una aplicación Java. Todo el curso gira alrededor de un mismo CRUD de productos que se rehace cada vez que aprendemos una forma nueva de guardarlo.' },
   { slug: 'servicios-y-procesos', clase: 'psp', nombre: 'Programación de Servicios y Procesos', sobre: 'Hilos, sincronización y sockets en Python',
-    entrada: 'Cómo hace un programa varias cosas a la vez y cómo habla con otros por la red. Primero procesos e hilos en una sola máquina; después sockets TCP y UDP para que un cliente y un servidor se entiendan. Todo en Python, con los programas de clase.' },
+    entrada: 'Cómo hace un programa varias cosas a la vez y cómo habla con otros por la red. Primero procesos e hilos en una sola máquina; después sockets TCP y UDP para que un cliente y un servidor se entiendan. Todo en Python, con los programas de clase y otros temas para completar cada unidad.' },
   { slug: 'interfaces', clase: 'di', nombre: 'Desarrollo de Interfaces', sobre: 'Flutter: widgets, estado y componentes reutilizables' },
   { slug: 'despliegue', clase: 'daw', nombre: 'Despliegue de Aplicaciones Web', sobre: 'Git, nginx, Docker, Kamal, FTP, SSH, DNS y LDAP' },
   { slug: 'multimedia', clase: 'pmdm', nombre: 'Programación Multimedia y Dispositivos Móviles', sobre: 'React Native, multimedia y motores de videojuegos' },

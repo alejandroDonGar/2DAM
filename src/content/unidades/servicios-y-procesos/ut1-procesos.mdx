@@ -1,0 +1,969 @@
+---
+titulo: Procesos
+etiqueta: UT1
+orden: 1
+entrada: Qué es un proceso y cómo consigue el sistema que cientos de ellos avancen con unos pocos núcleos. Se crean con fork, subprocess y multiprocessing, se controlan con señales y se comunican con tuberías y colas.
+cuando: 17 sep. a 5 oct.
+ejercicios: programa*.py y programaPing*.py
+---
+import Fragmento from '../../../components/Fragmento.astro';
+import Secuencia from '../../../components/esquemas/Secuencia.astro';
+import EstadosProceso from '../../../components/esquemas/EstadosProceso.astro';
+import { REPO_PSP } from '../../../data/asignaturas';
+
+## La CPU y la concurrencia
+
+### Qué se ve
+
+Antes de programar nada hay que entender qué hace la máquina cuando «ejecuta varios programas a la vez». Este tema repasa cómo está hecha una CPU, qué registros importan, cómo el sistema operativo pausa un programa para dar paso a otro y la diferencia entre concurrencia y paralelismo.
+
+### Conceptos
+
+Casi todos los ordenadores siguen la <mark>arquitectura Von Neumann</mark>: una CPU, una memoria principal donde están a la vez las instrucciones y los datos, y los dispositivos de entrada y salida (teclado, disco, red), todo unido por buses. Como instrucciones y datos viajan por el mismo camino, la CPU no puede traer las dos cosas a la vez. A ese atasco se le llama el *cuello de botella de Von Neumann*.
+
+Dentro de la CPU hay tres registros que salen todo el rato en la asignatura:
+
+| Registro | Qué guarda |
+|---|---|
+| **PC** (contador de programa) | La dirección de la **siguiente** instrucción. Avanza solo después de cada una |
+| **RI** (registro de instrucción) | La instrucción que se está ejecutando **ahora** |
+| **SP** (puntero de pila) | La cima de la **pila**, la zona donde se guardan datos temporales. La pila es LIFO: lo último que entra es lo primero que sale, como una pila de platos |
+
+Para ir más deprisa se añadieron dos cosas. La <mark>caché</mark> es una memoria pequeña y muy rápida dentro de la CPU donde se copian los trozos de memoria que se están usando. Hay tres niveles: L1 y L2 son de cada núcleo y L3 se comparte entre varios. La L1 está partida en instrucciones (L1i) y datos (L1d) con buses separados, así que por dentro la CPU puede traer las dos cosas a la vez. Lo segundo fueron los **núcleos**: varias unidades de proceso en el mismo chip, cada una con su propio programa. `lscpu` lo enseña todo. En el equipo de clase salían 6 núcleos con 2 hilos cada uno: 12 CPU lógicas.
+
+Si hay dos programas en memoria y una sola CPU, ¿cómo avanzan los dos? Si saltamos del programa 1 al 2 sin más, el 2 machaca los registros que estaba usando el 1, y al volver el 1 seguiría con datos ajenos. La solución es el <mark>cambio de contexto</mark>:
+
+<Secuencia titulo="El cambio de contexto" descripcion="Cuatro pasos en fila: guardar los registros y el PC del programa 1, apuntar de quién son, cargar y ejecutar el programa 2 un rato, y restaurar los registros del programa 1 para que siga donde lo dejó." pie="El sistema lo hace miles de veces por segundo: por eso parece que los dos programas corren a la vez." pasos={[
+  ['Guardar', 'registros y PC del 1'],
+  ['Apuntar', 'ese contexto es del 1'],
+  ['Ejecutar', 'el programa 2 un rato'],
+  ['Restaurar', 'el 1 sigue donde iba'],
+]} />
+
+Toda esa información la guarda el sistema operativo en el <mark>PCB</mark> (*Process Control Block*) de cada proceso: su PID, su estado, los registros guardados, el PC y qué memoria ocupa. La memoria de un proceso tiene varias zonas: código (al que apunta el PC), datos, variables globales y la pila (a la que apunta el SP). El PCB vuelve a salir más adelante: `fork` lo copia, y un hilo añade otro PC dentro del mismo PCB.
+
+Hay dos palabras que se confunden mucho:
+
+| | Concurrencia | Paralelismo |
+|---|---|---|
+| Qué es | Varios procesos avanzan **turnándose** | Varios procesos se ejecutan **en el mismo instante** |
+| Núcleos | Basta **uno** | Hacen falta **dos o más** |
+| Cómo | Cambios de contexto muy rápidos | Cada uno en su núcleo |
+
+Un ordenador con 12 CPU lógicas ejecuta como mucho 12 cosas en paralelo, pero puede tener cientos de procesos concurrentes. Se cuentan con `ps aux | wc -l`.
+
+Hay un tercer caso, la <mark>programación distribuida</mark>: el trabajo se reparte entre **varios ordenadores** unidos por la red. Cada uno tiene su memoria, así que se pasan los datos con mensajes, como los sockets de la UT3.
+
+Para terminar, un detalle de números que salió en clase: con **n bits** caben **2ⁿ** valores. Con 8 bits hay 256 instrucciones posibles, y con direcciones de 32 bits se llega a unos 4 mil millones de posiciones, 4 GiB. Por eso un sistema de 32 bits no podía usar más de 4 GB de RAM.
+
+### Código paso a paso
+
+Aquí todavía no hay Python, solo órdenes para mirar la máquina:
+
+```bash
+lscpu                  # arquitectura, núcleos, hilos por núcleo y cachés
+ps aux | wc -l         # cuántos procesos hay ahora mismo (cientos)
+top                    # procesos en directo, ordenados por CPU (se sale con q)
+```
+
+Fíjate en `CPU(s)`, `Thread(s) per core` y `Core(s) per socket` de `lscpu`: CPU lógicas = núcleos × hilos por núcleo.
+
+### Errores típicos
+
+- **Confundir núcleos con procesos.** 12 CPU lógicas no significan «12 procesos como máximo», sino 12 a la vez **de verdad**. Concurrentes puede haber muchísimos más.
+- **Pensar que dos hilos de un núcleo valen lo mismo que dos núcleos.** Comparten las piezas del núcleo: rinden más que uno solo, pero menos que dos completos.
+- **Decir que la pila es FIFO.** Es LIFO. FIFO es la cola, que sale en la UT2.
+- **Creer que la d de L1d es de «direcciones».** Es de *data*, datos.
+
+### Prácticas de clase
+
+Las primeras clases fueron de pizarra: el ejemplo de dos programas en las direcciones 1000 y 2000 que se pisan los registros a y b, y cómo se arregla guardando el contexto en la pila. En el ordenador, `lscpu` en un AMD Ryzen 5 PRO 4650G para leer núcleos, hilos y cachés.
+
+### Repaso rápido
+
+<details>
+<summary>¿Qué guarda el PC y qué guarda el RI?</summary>
+
+El PC guarda la dirección de la siguiente instrucción. El RI guarda la instrucción que se está ejecutando ahora. La CPU trae la instrucción a la que apunta el PC, la copia en el RI y la ejecuta.
+
+</details>
+<details>
+<summary>¿Puede haber concurrencia con un solo núcleo? ¿Y paralelismo?</summary>
+
+Concurrencia sí: los procesos se turnan con cambios de contexto. Paralelismo no: para ejecutar dos cosas en el mismo instante hacen falta al menos dos núcleos.
+
+</details>
+<details>
+<summary>¿Para qué sirve el PCB?</summary>
+
+Es la ficha que el sistema operativo guarda de cada proceso: PID, estado, registros y PC guardados, memoria que ocupa. Sin ella no podría pausar un proceso y retomarlo después en el mismo punto.
+
+</details>
+
+### Fuentes
+
+- [lscpu(1), manual de Linux](https://man7.org/linux/man-pages/man1/lscpu.1.html)
+- [top(1), manual de Linux](https://man7.org/linux/man-pages/man1/top.1.html)
+- Apuntes de clase del 17/09 y libro de referencia de la asignatura, *Programación de Servicios y Procesos en Python*.
+
+## Estados y planificación
+
+### Qué se ve
+
+> No visto en clase.
+
+Por qué estados pasa un proceso desde que nace hasta que termina, quién decide a cuál le toca la CPU y con qué reglas. Hay un ejercicio resuelto a mano y un programa que lo comprueba.
+
+### Conceptos
+
+#### Los estados de un proceso
+
+<EstadosProceso />
+
+| Estado | Qué pasa |
+|---|---|
+| **Nuevo** | El sistema está creando su PCB y reservando memoria |
+| **Listo** | Tiene todo lo necesario menos la CPU. Espera en una cola |
+| **Ejecución** | Está usando un núcleo ahora mismo |
+| **Bloqueado** | Espera algo de fuera: el disco, la red, el teclado, otro proceso |
+| **Terminado** | Ha acabado. El sistema libera su memoria cuando el padre recoge su código |
+
+Un proceso bloqueado **nunca pasa directo a ejecución**. Cuando llega lo que esperaba vuelve a la cola de listos y aguarda su turno como los demás.
+
+Si falta memoria RAM, el sistema puede guardar parte de un proceso en el disco (la zona de *swap*) y recuperarla después. A ese estado se le llama **suspendido**.
+
+En Linux estos estados se leen en la columna `STAT` de `ps`: `R` es listo o en ejecución, `S` y `D` son bloqueado y `Z` es terminado pero sin recoger.
+
+#### Cómo recupera el sistema el control
+
+Mientras un programa usa un núcleo, el sistema operativo no puede ejecutarse en él. Lo recupera gracias a las <mark>interrupciones</mark>, avisos del hardware que obligan a la CPU a dejar lo que hace y saltar a una rutina del sistema. Un reloj interno lanza una cada pocos milisegundos, y también avisan el teclado, el disco o la tarjeta de red.
+
+La CPU tiene además dos modos. En **modo usuario** corren los programas, que no pueden tocar el hardware. En **modo núcleo** (*kernel*) corre el sistema, que puede hacerlo todo. Cuando un programa quiere leer un fichero o crear un proceso, hace una <mark>llamada al sistema</mark>: pide el favor, la CPU cambia de modo, el sistema lo hace y devuelve el resultado. `os.fork()` acaba en una de esas llamadas.
+
+#### Planificador y despachador
+
+Son dos trabajos del sistema operativo que se suelen confundir:
+
+- El <mark>planificador</mark> (*scheduler*) **elige** el siguiente proceso de la cola de listos.
+- El <mark>despachador</mark> (*dispatcher*) **hace el cambio de contexto**: guarda los registros del que sale y carga los del que entra.
+
+Se ponen en marcha cuando un proceso termina, se bloquea o agota su <mark>quantum</mark>, que es el tiempo máximo que puede estar seguido en la CPU. Si el sistema puede quitar la CPU por la fuerza, la planificación es **expropiativa**. Si tiene que esperar a que el proceso la suelte, es **cooperativa**, y un programa con un bucle infinito congela la máquina.
+
+#### Algoritmos de planificación
+
+| Algoritmo | A quién elige | Lo bueno | Lo malo |
+|---|---|---|---|
+| **FCFS** | Al que llegó primero | Muy simple | Uno largo hace esperar a todos |
+| **SJF** | Al más corto | La menor espera media | Hay que saber cuánto durará cada uno, y los largos pueden no entrar nunca |
+| **Prioridades** | Al de más prioridad | Lo urgente pasa delante | Los de poca prioridad pueden no entrar nunca |
+| **Round-robin** | Por turnos de un quantum | Todos avanzan pronto | Más cambios de contexto |
+| **Colas multinivel** | Una cola por tipo de proceso, cada una con su regla | Trata distinto lo interactivo y lo pesado | Más difícil de ajustar |
+
+Que un proceso espere para siempre porque otros se le cuelan se llama <mark>inanición</mark>. Se arregla con el **envejecimiento**: cuanto más tiempo lleva esperando, más prioridad gana.
+
+El quantum tiene truco. Si es enorme, round-robin se convierte en FCFS. Si es diminuto, la CPU pasa más tiempo cambiando de proceso que trabajando.
+
+Linux usó durante años un planificador llamado CFS. Desde el núcleo 6.6 lo está cambiando por otro llamado EEVDF. Los dos buscan repartir la CPU de forma justa según el valor *nice* de cada proceso.
+
+### Código paso a paso
+
+Tres procesos llegan a la vez, en el orden A, B, C. Necesitan 6, 2 y 4 unidades de CPU. Con round-robin y un quantum de 2, la CPU se reparte así:
+
+```text
+tiempo   0  1  2  3  4  5  6  7  8  9  10 11 12
+CPU      | A   | B   | C   | A   | C   | A    |
+```
+
+Para saber cuánto **espera** cada uno se resta: momento en que acaba menos CPU que necesita.
+
+| Proceso | CPU | FCFS acaba / espera | SJF acaba / espera | Round-robin acaba / espera |
+|---|---|---|---|---|
+| A | 6 | 6 / **0** | 12 / **6** | 12 / **6** |
+| B | 2 | 8 / **6** | 2 / **0** | 4 / **2** |
+| C | 4 | 12 / **8** | 6 / **2** | 10 / **6** |
+| Media | | **4,67** | **2,67** | **4,67** |
+
+SJF gana en espera media. Round-robin empata con FCFS en la media, pero con él los tres procesos han empezado antes del instante 5. Con FCFS, C no toca la CPU hasta el 8. Por eso los sistemas de escritorio reparten por turnos.
+
+Este programa hace el mismo reparto. Cambia los números y compáralo con tu solución a mano:
+
+```python
+# round_robin.py
+from collections import deque
+
+procesos = {"A": 6, "B": 2, "C": 4}      # nombre: CPU que necesita
+QUANTUM = 2
+
+cola = deque(procesos.items())           # la cola de listos
+reloj = 0
+while cola:
+    nombre, falta = cola.popleft()       # entra el primero de la cola
+    turno = min(QUANTUM, falta)
+    print(f"{reloj:2} a {reloj + turno:2}: {nombre}")
+    reloj += turno
+    if falta > turno:
+        cola.append((nombre, falta - turno))   # le queda trabajo: al final de la cola
+    else:
+        print(f"         {nombre} acaba. Ha esperado {reloj - procesos[nombre]}")
+```
+
+### Errores típicos
+
+- **Pasar de bloqueado a ejecución.** Siempre hay que volver antes a la cola de listos.
+- **Contar mal la espera.** Solo cuenta el tiempo en la cola de listos. El tiempo usando la CPU se resta.
+- **Olvidar los cambios de contexto.** Si el enunciado dice que cada cambio cuesta 1 unidad, hay que sumarla en cada salto.
+- **Confundir quantum con tiempo total.** El quantum es lo máximo por turno. Un proceso puede soltar la CPU antes.
+
+### Repaso rápido
+
+<details>
+<summary>Un proceso pide un dato al disco. ¿Por qué estados pasa hasta seguir trabajando?</summary>
+
+Ejecución, bloqueado mientras el disco responde, listo cuando llega el dato y ejecución otra vez cuando el planificador lo elige.
+
+</details>
+<details>
+<summary>¿Qué diferencia hay entre el planificador y el despachador?</summary>
+
+El planificador decide quién entra. El despachador hace el cambio de contexto.
+
+</details>
+<details>
+<summary>¿Qué es la inanición y qué algoritmos la provocan?</summary>
+
+Que un proceso espere sin fin porque siempre pasa otro delante. Puede ocurrir con SJF y con prioridades. El envejecimiento la evita.
+
+</details>
+
+### Fuentes
+
+- [Planificador EEVDF, documentación del núcleo Linux](https://docs.kernel.org/scheduler/sched-eevdf.html)
+- [sched(7), manual de Linux](https://man7.org/linux/man-pages/man7/sched.7.html)
+- [collections.deque, documentación de Python](https://docs.python.org/3/library/collections.html#collections.deque)
+
+## Procesos en Linux y en Python
+
+### Qué se ve
+
+Cómo se miran los procesos de un sistema Linux y cómo se crean desde Python. Un proceso se clona con `os.fork()`, el padre espera al hijo con `os.wait()` y se lanzan programas externos con `subprocess.run()`. Al final, diez pings en fila frente a diez pings a la vez.
+
+### Conceptos
+
+Un <mark>proceso</mark> es un programa en ejecución: el código más todo lo que el sistema necesita para llevarlo (su PCB, su memoria, sus ficheros abiertos). Cada uno tiene un **PID** único y un **PPID**, el PID del proceso que lo creó, su padre.
+
+Para mirarlos:
+
+| Orden | Qué enseña |
+|---|---|
+| `top` | Los procesos en directo |
+| `ps aux` | Una foto fija de todos: usuario, PID, `%CPU`, `%MEM`, memoria virtual (`VSZ`) y real (`RSS`), estado (`STAT`) y orden que lo lanzó |
+| `ps -efl` | Más columnas: el PPID, la prioridad (`PRI`) y el valor *nice* (`NI`) |
+| `ps -u alejandro` / `ps -p 1234` | Los de un usuario o un PID concreto |
+
+El estado más útil de leer es `STAT`: `R` ejecutándose o listo, `S` dormido esperando algo, `D` esperando al disco, `T` parado y `Z` <mark>zombie</mark>. Un zombie es un hijo que ya terminó pero cuyo padre todavía no ha recogido su código de salida.
+
+La prioridad funciona al revés de lo que parece: **cuanto más bajo el `PRI`, más prioridad**. El *nice* va de -20 (más prioridad) a 19 (menos) y se suma a la prioridad. `nice -n 10 python3 programa.py` lanza un programa con menos prioridad y `renice` cambia la de uno que ya corre. Para bajar de 0 hace falta `sudo`.
+
+#### fork: clonar el proceso
+
+<mark>`os.fork()`</mark> pide al sistema que **copie el proceso actual**. Copia el PCB y le da memoria nueva al hijo. A partir de esa línea hay dos procesos ejecutando el mismo código, y cada uno sabe quién es por lo que devuelve `fork()`:
+
+| Proceso | Valor devuelto |
+|---|---|
+| Hijo | `0` |
+| Padre | El PID del hijo (mayor que 0) |
+| Si falla | Lanza `OSError` |
+
+`os.getpid()` da el PID propio y `os.getppid()` el del padre. Como son dos procesos, **el orden de lo que imprimen no está garantizado**: decide el planificador. Y cada uno tiene **su propia copia** de las variables. Si el hijo cambia una variable, el padre no se entera.
+
+`fork` y `wait` solo existen en Linux y macOS. En Windows hay que ejecutar estos programas en WSL.
+
+#### wait y el código de salida
+
+`time.sleep()` en el padre hace muy probable que el hijo acabe antes, pero no lo asegura. Lo correcto es <mark>`os.wait()`</mark>: el padre se bloquea hasta que termina **un** hijo y recibe una tupla `(pid, status)`. El hijo dice cómo le ha ido con `sys.exit(n)`: por convenio `0` es que todo fue bien y cualquier otro número, un error. `status` llega codificado (un `exit(5)` vale 1280), y `os.waitstatus_to_exitcode(status)` lo convierte en el 5 real. En la terminal, `echo $?` enseña el código del último programa.
+
+`wait()` sirve para dos cosas: **sincronizar** (el padre no sigue hasta que el hijo acaba) y **evitar zombies** (al recoger el código, el sistema puede borrar al hijo de la tabla de procesos). Con varios hijos, cada `wait()` recoge uno. Para esperar a uno concreto está `os.waitpid(pid, 0)`.
+
+#### subprocess: lanzar otro programa
+
+<mark>`subprocess.run([...])`</mark> ejecuta un programa del sistema, como `ping`, y **espera** a que termine. La orden se pasa como lista, con el programa primero y un elemento por argumento: `["ping", "-c", "1", "8.8.8.8"]`. Devuelve un objeto con `returncode`. Con `capture_output=True, text=True` se puede leer además lo que el programa escribió en `stdout`.
+
+Juntando las piezas sale la idea de la unidad. Diez pings con `subprocess.run` uno detrás de otro tardan **la suma** de los diez. Si el padre crea diez hijos con `fork` y cada uno lanza su ping, se hacen **a la vez** y tardan más o menos lo que uno. Mientras un proceso espera la respuesta de la red, otro aprovecha la CPU.
+
+### Código paso a paso
+
+Un `fork` con su `wait`. Pulsa «Depurar» para seguir a los dos procesos:
+
+<Fragmento archivo="programa3.py" ejercicio="Unidad 1" ruta="Unidad-1/programa3.py" repo={REPO_PSP} depurar={[
+  { l: 3, v: { 'pid (padre)': '5124', 'pid (hijo)': '0' }, t: 'fork() clona el proceso. Ahora hay dos: el padre (PID 5123) recibe el PID del hijo, 5124; el hijo recibe 0.' },
+  { l: 5, t: 'Los dos comprueban la condición. En el hijo pid vale 0 y entra en el if; en el padre vale 5124 y va al else.' },
+  { l: 9, t: 'El padre llega a os.wait() y se bloquea (estado S en ps). No sigue hasta que termine un hijo.' },
+  { l: 6, t: 'Mientras, el hijo imprime su PID: 5124.' },
+  { l: 7, v: { 'pid (hijo)': null }, t: 'sys.exit(5) termina el hijo con código 5. El sistema avisa al padre.' },
+  { l: 9, v: { 'pid (padre)': '5124', status: '1280' }, t: 'wait() devuelve la tupla (5124, 1280). status lleva el código dentro, codificado: 5 × 256.' },
+  { l: 10, v: { codigo: '5' }, t: 'waitstatus_to_exitcode descodifica el estado: 5.' },
+  { l: 11, t: 'El padre imprime el último, siempre: con wait el orden sí está garantizado.' },
+]}>
+
+```python
+import os, sys
+
+pid = os.fork()
+
+if pid == 0:
+    print(f"Hijo: mi PID es {os.getpid()}")
+    sys.exit(5)
+else:
+    pid, status = os.wait()
+    codigo = os.waitstatus_to_exitcode(status)
+    print(f"Mi hijo {pid} terminó con código {codigo}")
+```
+
+</Fragmento>
+
+Diez pings a la vez con diez hijos. El `sys.exit()` del hijo es imprescindible:
+
+<Fragmento archivo="programaPing2.py" ejercicio="Unidad 1" ruta="Unidad-1/programaPing2.py" repo={REPO_PSP}>
+
+```python
+import os, subprocess, time, sys
+
+ahora = time.time()
+
+for i in range(10):
+    pid = os.fork()                 # el padre crea un hijo y vuelve al bucle
+    if pid == 0:                    # solo entran los hijos
+        subprocess.run(["ping", "-c", "2", "-i", "2", "8.8.8.8"])
+        sys.exit()                  # sin esto, el hijo seguiría el bucle creando más procesos
+
+for i in range(10):
+    os.wait()                       # recoger a los 10 hijos: nada de zombies
+
+print(time.time() - ahora)          # parecido a un solo ping, no a la suma de diez
+```
+
+</Fragmento>
+
+Aquí la cadena es padre → hijo → nieto: el hijo lanza `ping` con `subprocess.run`, así que `ping` es el nieto del programa original.
+
+### Errores típicos
+
+- **Olvidar `sys.exit()` en el hijo dentro de un bucle.** El hijo vuelve al `for` y crea sus propios hijos: una «bomba fork» que llena la tabla de procesos.
+- **Escribir `os.getPid()` o `os.getppid` sin paréntesis.** Python distingue mayúsculas, y sin `()` no se llama a la función: se imprime algo como `<built-in function getppid>`.
+- **Usar `${}` dentro de un f-string**, como en `programa4.py`: `f"a = ${a}"`. El `$` sale tal cual en pantalla. En Python solo van las llaves: `f"a = {a}"`.
+- **Fiarse de `sleep` para ordenar procesos.** Lo hace probable, no seguro. Para esperar se usa `wait()`.
+- **No hacer `wait()`.** Los hijos terminados se quedan como zombies (`Z`, `<defunct>`) mientras viva el padre.
+- **Esperar que el hijo vea los cambios del padre.** Tras el `fork` cada uno tiene su copia de las variables.
+- **Juntar opción y valor en un solo elemento:** `"-c 1"`. Muchas veces funciona, pero lo correcto es `"-c", "1"`, un elemento por argumento.
+
+### Prácticas de clase
+
+- `programa.py`, `programa2.py`, `programa4.py`: primeros `fork`, PID de padre e hijo y salidas intercaladas con bucles y `sleep` de distinto ritmo.
+- `programa3.py`: el hijo pide un nombre con `input()`, espera 5 s y termina con `sys.exit(5)`; el padre lo recoge con `wait()`.
+- `programaPing.py` y `programaPing2.py`: diez pings en fila frente a diez a la vez, midiendo con `time.time()`.
+
+### Repaso rápido
+
+<details>
+<summary>¿Qué devuelve `os.fork()` en el padre y en el hijo?</summary>
+
+En el hijo, 0. En el padre, el PID del hijo. Así cada uno sabe qué rama del `if` le toca.
+
+</details>
+<details>
+<summary>¿Por qué `status` no vale directamente 5 después de un `sys.exit(5)`?</summary>
+
+Porque el sistema guarda en ese número más información que el código de salida (por ejemplo, si el proceso murió por una señal). El código va codificado dentro, y `os.waitstatus_to_exitcode(status)` lo saca.
+
+</details>
+<details>
+<summary>¿Qué es un proceso zombie y cómo se evita?</summary>
+
+Un hijo que ya terminó pero cuyo padre no ha recogido su código. Ya no gasta CPU, pero ocupa un hueco en la tabla de procesos. Se evita haciendo `wait()` por cada hijo.
+
+</details>
+<details>
+<summary>¿Por qué diez pings con `fork` tardan casi lo mismo que uno?</summary>
+
+Porque casi todo el tiempo de un ping es esperar la respuesta de la red. Con diez procesos esas esperas se solapan; uno detrás de otro, se suman.
+
+</details>
+
+### Fuentes
+
+- [os: fork, wait, waitpid y waitstatus_to_exitcode, documentación de Python](https://docs.python.org/3/library/os.html#process-management)
+- [subprocess, documentación de Python](https://docs.python.org/3/library/subprocess.html)
+- [sys.exit, documentación de Python](https://docs.python.org/3/library/sys.html#sys.exit)
+- [ps(1)](https://man7.org/linux/man-pages/man1/ps.1.html) y [nice(1)](https://man7.org/linux/man-pages/man1/nice.1.html), manuales de Linux
+
+## Controlar procesos: Popen, señales y psutil
+
+### Qué se ve
+
+> No visto en clase.
+
+`subprocess.run()` lanza un programa y espera. Aquí se lanza uno y se sigue trabajando mientras corre: se mira si vive, se le pone un límite de tiempo y se le pide que termine. También se ve qué son las señales, qué les pasa a los procesos huérfanos y cómo listar los procesos del equipo desde Python.
+
+### Conceptos
+
+#### Popen: lanzar sin esperar
+
+<mark>`subprocess.Popen([...])`</mark> arranca el programa y devuelve el control **al momento**, con un objeto para manejarlo:
+
+| Método o dato | Qué hace |
+|---|---|
+| `p.pid` | El PID del proceso lanzado |
+| `p.poll()` | Pregunta sin esperar: `None` si **sigue vivo**, su código de salida si ya acabó |
+| `p.wait(timeout=5)` | Espera como mucho 5 segundos. Si no acaba, lanza `TimeoutExpired` |
+| `p.terminate()` | Le pide que termine (`SIGTERM`) |
+| `p.kill()` | Lo mata sin preguntar (`SIGKILL`) |
+| `p.returncode` | El código de salida. Negativo si lo mató una señal: `-15` es `SIGTERM` |
+
+`run()` usa `Popen` por dentro. Si solo hay que lanzar algo y esperar, `run()` es más corto, y también acepta `timeout=5`. Con `check=True` lanza `CalledProcessError` si el programa acaba con un código distinto de 0.
+
+#### Señales
+
+Una <mark>señal</mark> es un aviso con número que el sistema entrega a un proceso. `kill PID` en la terminal manda una, y Ctrl+C también.
+
+| Señal | Número | Para qué | ¿Se puede capturar? |
+|---|---|---|---|
+| `SIGINT` | 2 | Ctrl+C | Sí |
+| `SIGKILL` | 9 | Matar en el acto (`kill -9`) | No |
+| `SIGTERM` | 15 | Pedir que termine. Es la de `kill` a secas | Sí |
+| `SIGCHLD` | 17 | Avisa al padre de que un hijo ha acabado | Sí |
+| `SIGCONT` | 18 | Reanudar un proceso parado | Sí |
+| `SIGSTOP` | 19 | Pausar (la de Ctrl+Z es parecida, `SIGTSTP`) | No |
+
+Capturar una señal es decir qué función se ejecuta cuando llega: `signal.signal(signal.SIGTERM, funcion)`. Así un programa puede guardar sus datos antes de cerrar. Con `SIGKILL` no hay ocasión, y por eso se deja como último recurso.
+
+#### Huérfanos
+
+Si el padre muere antes que el hijo, el hijo queda <mark>huérfano</mark>. No se pierde: lo adopta `init` (el proceso 1) u otro proceso del sistema encargado de ello, que recogerá su código cuando acabe. Es el caso contrario del zombie, que es un hijo muerto con el padre vivo.
+
+#### psutil: los procesos del equipo desde Python
+
+La librería `psutil` da lo mismo que `ps` y `top`, y funciona igual en Linux, Windows y macOS. No viene con Python: se instala con `pip install psutil`.
+
+### Código paso a paso
+
+Un proceso con límite de tiempo. `sleep 30` tardaría medio minuto, y aquí se corta a los 2 segundos:
+
+```python
+# limite_tiempo.py
+import subprocess
+
+p = subprocess.Popen(["sleep", "30"])     # no espera: sigue en la línea de abajo
+print(f"PID {p.pid}, poll() devuelve {p.poll()}")   # None: sigue vivo
+
+try:
+    p.wait(timeout=2)
+except subprocess.TimeoutExpired:
+    print("Tarda demasiado, le pido que termine")
+    p.terminate()
+    p.wait()                              # recoger el código: nada de zombies
+
+print(f"Código de salida: {p.returncode}")          # -15, lo paró SIGTERM
+```
+
+Un programa que se despide bien. Ejecútalo y páralo con Ctrl+C, o con `kill` desde otra terminal:
+
+```python
+# apagado_limpio.py
+import os, signal, time
+
+seguir = True
+
+def parar(numero, marco):                 # Python pasa el número de señal y el punto del programa
+    global seguir
+    print(f"Ha llegado {signal.Signals(numero).name}")
+    seguir = False
+
+signal.signal(signal.SIGTERM, parar)
+signal.signal(signal.SIGINT, parar)
+
+print(f"Trabajando. Para pararme: kill {os.getpid()}", flush=True)
+while seguir:
+    time.sleep(0.5)
+
+print("Datos guardados, adiós")
+```
+
+Los cinco procesos que más memoria ocupan:
+
+```python
+# mas_memoria.py  (antes: pip install psutil)
+import psutil
+
+procesos = []
+for p in psutil.process_iter(["pid", "name", "memory_info"]):
+    memoria = p.info["memory_info"]
+    if memoria:                           # None si no hay permiso para verlo
+        procesos.append((memoria.rss, p.info["pid"], p.info["name"]))
+
+for octetos, pid, nombre in sorted(procesos, reverse=True)[:5]:
+    print(f"{pid:>7}  {octetos / 1024**2:8.1f} MiB  {nombre}")
+```
+
+### Errores típicos
+
+- **Leer `poll()` al revés.** `None` significa que **sigue en marcha**.
+- **Hacer `terminate()` y olvidar `wait()`.** El hijo se queda zombie.
+- **Empezar por `kill -9`.** El programa no puede cerrar ficheros ni guardar nada. Primero `SIGTERM` y, si no hace caso, `SIGKILL`.
+- **Usar `shell=True` con texto del usuario.** Si alguien escribe `8.8.8.8; ls ~`, la shell ejecuta las dos órdenes. Con la orden en una lista y sin shell, eso llega a `ping` como un simple argumento.
+- **Capturar señales desde un hilo.** `signal.signal()` solo funciona en el hilo principal.
+
+### Repaso rápido
+
+<details>
+<summary>¿Cuándo conviene `Popen` en vez de `run`?</summary>
+
+Cuando el programa tiene que seguir haciendo cosas mientras el otro corre, o cuando hay que hablar con él o pararlo a mitad.
+
+</details>
+<details>
+<summary>¿Qué diferencia hay entre un zombie y un huérfano?</summary>
+
+El zombie ha terminado y su padre, vivo, no ha recogido su código. El huérfano sigue vivo y es su padre el que ha muerto.
+
+</details>
+<details>
+<summary>Un proceso acaba con `returncode` -9. ¿Qué ha pasado?</summary>
+
+Lo mató la señal 9, `SIGKILL`.
+
+</details>
+
+### Fuentes
+
+- [subprocess: Popen, documentación de Python](https://docs.python.org/3/library/subprocess.html#popen-objects)
+- [signal, documentación de Python](https://docs.python.org/3/library/signal.html)
+- [signal(7), manual de Linux](https://man7.org/linux/man-pages/man7/signal.7.html)
+- [Documentación de psutil](https://psutil.readthedocs.io/)
+
+## Varios procesos con multiprocessing
+
+### Qué se ve
+
+> No visto en clase.
+
+`os.fork()` solo existe en Linux y macOS. El módulo `multiprocessing` crea procesos en cualquier sistema y se usa casi igual que los hilos. Es la forma de aprovechar varios núcleos para hacer cálculos.
+
+### Conceptos
+
+<mark>`multiprocessing.Process`</mark> recibe una función en `target` y sus datos en `args`. Se arranca con `start()` y se espera con `join()`. `p.exitcode` guarda el código de salida.
+
+Cada proceso tiene **su propia memoria**. Si un hijo cambia una variable global, el padre no se entera, igual que con `fork`.
+
+#### La línea que no puede faltar
+
+```python
+if __name__ == "__main__":
+```
+
+Para crear un hijo, Python puede tener que arrancar de cero y volver a importar tu archivo. Si el código que crea procesos está suelto, el hijo intentaría crear los suyos, y Python lo corta con un `RuntimeError`. Dentro de ese `if` solo entra el programa original.
+
+| Forma de arrancar | Qué hace | Dónde es la normal |
+|---|---|---|
+| `spawn` | Python nuevo desde cero | Windows y macOS |
+| `forkserver` | Un proceso auxiliar, limpio, hace los `fork` | Linux desde Python 3.14 |
+| `fork` | Copia el proceso tal cual | Linux hasta Python 3.13 |
+
+#### Pool: un grupo de procesos trabajadores
+
+Crear un proceso por cada tarea sale caro si hay miles. Un <mark>`Pool(4)`</mark> crea cuatro procesos y les reparte el trabajo. `pool.map(funcion, lista)` aplica la función a cada elemento y devuelve los resultados **en el mismo orden**.
+
+El número de procesos útil para calcular es el de CPU del equipo: `os.cpu_count()`. Poner más no acelera nada.
+
+### Código paso a paso
+
+Contar números primos es puro cálculo. Primero cuatro cuentas en fila y después las mismas repartidas entre cuatro procesos:
+
+```python
+# primos.py
+import time
+from multiprocessing import Pool
+
+def cuantos_primos(hasta):
+    total = 0
+    for n in range(2, hasta):
+        if all(n % d for d in range(2, int(n ** 0.5) + 1)):
+            total += 1
+    return total
+
+if __name__ == "__main__":
+    trabajos = [300_000] * 4
+
+    inicio = time.time()
+    en_fila = [cuantos_primos(n) for n in trabajos]
+    print(f"En fila:       {time.time() - inicio:.2f} s")
+
+    inicio = time.time()
+    with Pool(4) as pool:
+        repartido = pool.map(cuantos_primos, trabajos)
+    print(f"Con 4 procesos: {time.time() - inicio:.2f} s")
+
+    print(en_fila == repartido)           # True: mismo resultado
+```
+
+En mi equipo (12 CPU lógicas) tardó 1,74 s en fila y 0,55 s con cuatro procesos. No llega a ser cuatro veces más rápido porque arrancar procesos y mandarles los datos también lleva su tiempo.
+
+### Errores típicos
+
+- **Olvidar `if __name__ == "__main__":`.** Es el fallo más común y en Linux antiguo no se notaba.
+- **Esperar que una variable global se comparta.** Para eso están las herramientas del tema siguiente.
+- **Repartir tareas diminutas.** Mandar los datos a otro proceso también cuesta. Si cada tarea dura microsegundos, en fila acaba antes.
+- **Usar procesos para esperar a la red.** Los hilos hacen lo mismo gastando menos.
+
+### Repaso rápido
+
+<details>
+<summary>¿Por qué con procesos un cálculo va más rápido y con hilos no?</summary>
+
+Cada proceso tiene su propio Python y su propio GIL (el cerrojo que se explica en la UT2), así que cada uno puede ocupar un núcleo. Los hilos de un mismo proceso se turnan para ejecutar código Python.
+
+</details>
+<details>
+<summary>¿Qué pasa si se quita el `if __name__ == "__main__":`?</summary>
+
+Con `spawn` y `forkserver` el hijo importa el archivo, llega a la línea que crea procesos e intenta crear más. Python lo detecta y lanza `RuntimeError`.
+
+</details>
+
+### Fuentes
+
+- [multiprocessing, documentación de Python](https://docs.python.org/3/library/multiprocessing.html)
+- [Métodos de arranque, documentación de Python](https://docs.python.org/3/library/multiprocessing.html#contexts-and-start-methods)
+
+## Comunicación entre procesos
+
+### Qué se ve
+
+> No visto en clase.
+
+Dos procesos no ven la memoria del otro, así que necesitan un canal para pasarse datos. A esto se le llama <mark>IPC</mark> (*Inter-Process Communication*). Se ven las tuberías, las colas y la memoria compartida.
+
+### Conceptos
+
+| Canal | Cómo es | Cuándo usarlo |
+|---|---|---|
+| **Código de salida** | Un número de 0 a 255 | Solo para decir si fue bien |
+| **Tubería** (*pipe*) | Un tubo: por un extremo se escribe y por el otro se lee | Padre e hijo, o dos órdenes unidas con `\|` |
+| **Tubería con nombre** (FIFO) | Igual, pero con un nombre en el disco (`mkfifo`) | Procesos que no son familia |
+| **Cola** (`multiprocessing.Queue`) | Mete y saca objetos de Python | Repartir trabajo entre varios procesos |
+| **Memoria compartida** (`Value`, `Array`) | Un trozo de memoria que ven todos | Muchos datos o un contador común |
+| **Socket** | Un canal de ida y vuelta | Procesos en **máquinas distintas** (UT3) |
+
+#### La tubería que ya usas
+
+En la terminal, `ps aux | wc -l` une dos procesos: lo que `ps` escribe en su salida entra por el teclado de `wc`. Todo proceso nace con tres canales abiertos:
+
+| Canal | Número | Normalmente es |
+|---|---|---|
+| `stdin` | 0 | El teclado |
+| `stdout` | 1 | La pantalla |
+| `stderr` | 2 | La pantalla, para los errores |
+
+Con `subprocess` se pueden enchufar a tu programa. `input="texto"` escribe en el `stdin` del otro y `capture_output=True` recoge su `stdout` y su `stderr`.
+
+#### Compartir memoria con cuidado
+
+`multiprocessing.Value("i", 0)` crea un entero (`"i"`) que ven todos los procesos. Como varios pueden cambiarlo a la vez, aparece el mismo problema que con los hilos: `+= 1` son tres pasos y se pueden perder sumas. Cada `Value` trae su cerrojo, que se coge con `with contador.get_lock():`.
+
+### Código paso a paso
+
+Una tubería entre padre e hijo con `os.pipe()`, en Linux. Cada uno cierra el extremo que no usa:
+
+```python
+# tuberia.py
+import os, sys
+
+lectura, escritura = os.pipe()            # los dos extremos del tubo
+
+if os.fork() == 0:                        # el hijo escribe
+    os.close(lectura)
+    os.write(escritura, "Hola, padre".encode("utf-8"))
+    os.close(escritura)
+    sys.exit()
+
+os.close(escritura)                       # el padre lee
+datos = os.read(lectura, 1024)            # se bloquea hasta que llegue algo
+os.close(lectura)
+os.wait()
+print(f"El hijo dice: {datos.decode('utf-8')}")
+```
+
+Hablar con otro programa por su entrada y su salida. Aquí `sort` ordena una lista:
+
+```python
+# ordenar.py
+import subprocess
+
+r = subprocess.run(["sort"], input="pera\nhigo\nuva\n", capture_output=True, text=True)
+print(r.stdout)                           # higo, pera, uva
+```
+
+Una cola de trabajo entre procesos. Dos trabajadores sacan números y devuelven su cuadrado:
+
+```python
+# cola_procesos.py
+from multiprocessing import Process, Queue
+
+def trabajador(tareas, resultados):
+    while True:
+        n = tareas.get()                  # se bloquea si no hay nada
+        if n is None:                     # la marca de «no hay más»
+            break
+        resultados.put((n, n * n))
+
+if __name__ == "__main__":
+    tareas, resultados = Queue(), Queue()
+    procesos = [Process(target=trabajador, args=(tareas, resultados)) for _ in range(2)]
+    for p in procesos:
+        p.start()
+
+    for n in range(5):
+        tareas.put(n)
+    for _ in procesos:
+        tareas.put(None)                  # una marca por trabajador
+
+    for _ in range(5):
+        print(resultados.get())           # el orden puede variar
+    for p in procesos:
+        p.join()
+```
+
+Y un contador compartido, con su cerrojo:
+
+```python
+# contador_compartido.py
+from multiprocessing import Process, Value
+
+def sumar(contador):
+    for _ in range(10_000):
+        with contador.get_lock():         # sin esto se pierden sumas
+            contador.value += 1
+
+if __name__ == "__main__":
+    contador = Value("i", 0)
+    procesos = [Process(target=sumar, args=(contador,)) for _ in range(4)]
+    for p in procesos:
+        p.start()
+    for p in procesos:
+        p.join()
+    print(contador.value)                 # 40000
+```
+
+### Errores típicos
+
+- **No cerrar el extremo de escritura.** Quien lee no sabe que se ha acabado y espera para siempre.
+- **Usar `queue.Queue` entre procesos.** Esa es para hilos. Entre procesos va `multiprocessing.Queue`.
+- **Hacer `join()` antes de vaciar la cola.** Un proceso que ha metido muchos datos no termina hasta que alguien los saca. Primero `get()`, después `join()`.
+- **Poner una sola marca de fin para varios trabajadores.** El primero que la saca se va y los demás se quedan esperando.
+
+### Repaso rápido
+
+<details>
+<summary>¿Por qué dos hilos no necesitan IPC y dos procesos sí?</summary>
+
+Los hilos comparten la memoria del proceso. Cada proceso tiene la suya y no puede leer la del otro.
+
+</details>
+<details>
+<summary>¿Qué hace `os.read()` en una tubería vacía?</summary>
+
+Se bloquea hasta que llegan datos. Si todos los extremos de escritura están cerrados, devuelve `b""`.
+
+</details>
+
+### Fuentes
+
+- [pipe(7), manual de Linux](https://man7.org/linux/man-pages/man7/pipe.7.html)
+- [Intercambiar objetos entre procesos, documentación de Python](https://docs.python.org/3/library/multiprocessing.html#exchanging-objects-between-processes)
+- [os.pipe, documentación de Python](https://docs.python.org/3/library/os.html#os.pipe)
+
+## Programación asíncrona con asyncio
+
+### Qué se ve
+
+> No visto en clase.
+
+Una tercera forma de hacer varias cosas a la vez, con **un solo hilo**. Sirve cuando el programa pasa casi todo el tiempo esperando. Se repiten los diez pings con ella.
+
+### Conceptos
+
+En la programación **síncrona** cada línea espera a que acabe la anterior. Si una tarda, todo se para: se dice que es una línea **bloqueante**. En la <mark>asíncrona</mark>, mientras una tarea espera, el programa avanza con otra.
+
+Piensa en un camarero solo. Deja la comanda en cocina y atiende otra mesa en lugar de quedarse mirando el horno. Es una única persona, pero varias mesas avanzan.
+
+| Palabra | Qué hace |
+|---|---|
+| `async def f():` | Define una <mark>corrutina</mark>, una función que se puede pausar |
+| `await algo` | Espera aquí el resultado y, mientras, **deja pasar a otras tareas** |
+| `asyncio.run(main())` | Arranca el <mark>bucle de eventos</mark>, que reparte los turnos |
+| `asyncio.gather(a(), b())` | Pone varias en marcha y espera a todas |
+
+`await` sí espera. La línea de debajo no se ejecuta hasta que hay resultado. Lo que cambia es que las **otras** tareas siguen avanzando.
+
+Llamar a `f()` sin `await` no ejecuta nada: solo crea la corrutina, y Python avisa con `coroutine 'f' was never awaited`.
+
+#### ¿Procesos, hilos o asyncio?
+
+| | Procesos | Hilos | asyncio |
+|---|---|---|---|
+| Núcleos que aprovecha para calcular | Varios | Uno | Uno |
+| Memoria | Separada | Compartida | Compartida |
+| Quién decide el cambio | El sistema, en cualquier momento | El sistema, en cualquier momento | El programa, en cada `await` |
+| Bueno para | Cálculo pesado | Esperar a red o disco | Esperar a muchísimas cosas |
+
+### Código paso a paso
+
+Dos tareas que esperan 2 y 1 segundos. En total tarda 2:
+
+```python
+# dos_tareas.py
+import asyncio, time
+
+async def tarea(nombre, segundos):
+    print(f"{nombre} empieza")
+    await asyncio.sleep(segundos)         # espera sin bloquear a las demás
+    print(f"{nombre} acaba")
+
+async def main():
+    inicio = time.time()
+    await asyncio.gather(tarea("A", 2), tarea("B", 1))
+    print(f"{time.time() - inicio:.1f} s")
+
+asyncio.run(main())
+```
+
+Los diez pings a la vez, sin crear hilos:
+
+```python
+# pings_async.py
+import asyncio
+
+async def ping(n):
+    p = await asyncio.create_subprocess_exec(
+        "ping", "-c", "1", "8.8.8.8", stdout=asyncio.subprocess.DEVNULL)
+    codigo = await p.wait()               # 0 si ha respondido
+    print(f"Ping {n}: código {codigo}")
+
+async def main():
+    await asyncio.gather(*(ping(n) for n in range(10)))
+
+asyncio.run(main())
+```
+
+### Errores típicos
+
+- **Usar `time.sleep()` dentro de una corrutina.** Bloquea el único hilo y se paran todas. Va `await asyncio.sleep()`.
+- **Olvidar el `await`.** La función no llega a ejecutarse.
+- **Poner un cálculo largo sin ningún `await`.** Nadie más avanza hasta que termina. Para eso están los procesos.
+
+### Repaso rápido
+
+<details>
+<summary>¿Cuántos hilos usa un programa con `asyncio.gather` de cien tareas?</summary>
+
+Uno. Las tareas se turnan cada vez que una llega a un `await`.
+
+</details>
+<details>
+<summary>¿Qué cambia entre `await a()` y `await b()` en dos líneas, y `await asyncio.gather(a(), b())`?</summary>
+
+En dos líneas, `b` no empieza hasta que acaba `a`. Con `gather` las dos avanzan a la vez.
+
+</details>
+
+### Fuentes
+
+- [Corrutinas y tareas, documentación de Python](https://docs.python.org/3/library/asyncio-task.html)
+- [Subprocesos con asyncio, documentación de Python](https://docs.python.org/3/library/asyncio-subprocess.html)
+
+## Ejercicios de procesos
+
+### Qué se ve
+
+Cinco ejercicios con solución, de menos a más. Los dos primeros se hacen a mano.
+
+### Enunciados y soluciones
+
+<details>
+<summary>1. Cuatro procesos llegan a la vez con 5, 3, 1 y 2 unidades de CPU. ¿Cuál es la espera media con FCFS y con SJF?</summary>
+
+Con FCFS empiezan en 0, 5, 8 y 9. Esa es su espera, y la media es (0 + 5 + 8 + 9) / 4 = **5,5**.
+
+Con SJF el orden es 1, 2, 3 y 5. Empiezan en 0, 1, 3 y 6, y la media es (0 + 1 + 3 + 6) / 4 = **2,5**.
+
+</details>
+<details>
+<summary>2. Round-robin con quantum 2. P1 necesita 4 unidades. P2 necesita 3, pero tras la primera se bloquea 3 unidades esperando al disco. ¿Cuándo acaba cada uno?</summary>
+
+```text
+tiempo   0  1  2  3  4  5  6  7  8
+CPU      | P1  |P2| P1  |--| P2  |
+```
+
+P1 acaba en **5**. P2 usa la CPU de 2 a 3 y se bloquea hasta 6. Entre 5 y 6 la CPU queda libre porque no hay ningún proceso listo. P2 vuelve en 6 y acaba en **8**.
+
+</details>
+<details>
+<summary>3. Un programa que diga cuántos procesos hay en el equipo, usando `ps`.</summary>
+
+```python
+# contar_procesos.py
+import subprocess
+
+r = subprocess.run(["ps", "-e", "--no-headers"], capture_output=True, text=True, check=True)
+print(f"Hay {len(r.stdout.splitlines())} procesos")
+```
+
+Cada línea de la salida es un proceso. `--no-headers` quita la cabecera. El propio `ps` también se cuenta.
+
+</details>
+<details>
+<summary>4. El padre crea tres hijos con `fork`. Cada uno termina con un código distinto y el padre dice quién ha acabado con cuál.</summary>
+
+```python
+# tres_hijos.py
+import os, sys, time
+
+for n in range(1, 4):
+    if os.fork() == 0:
+        time.sleep(4 - n)                 # el primero en nacer es el último en acabar
+        sys.exit(n * 10)
+
+for _ in range(3):
+    pid, status = os.wait()
+    print(f"El hijo {pid} ha acabado con {os.waitstatus_to_exitcode(status)}")
+```
+
+Salen 30, 20 y 10. `wait()` recoge al que acaba antes, sin importar el orden en que nacieron.
+
+</details>
+<details>
+<summary>5. Sumar los números del 1 al 10 millones repartiendo el trabajo entre cuatro procesos.</summary>
+
+```python
+# suma_repartida.py
+from multiprocessing import Pool
+
+def sumar(tramo):
+    desde, hasta = tramo
+    return sum(range(desde, hasta))
+
+if __name__ == "__main__":
+    total, trozos = 10_000_000, 4
+    paso = total // trozos
+    tramos = [(i * paso + 1, (i + 1) * paso + 1) for i in range(trozos)]
+    with Pool(trozos) as pool:
+        print(sum(pool.map(sumar, tramos)))      # 50000005000000
+```
+
+Cada proceso suma su tramo y el padre suma los cuatro resultados. `range` no incluye el final, de ahí los `+ 1`.
+
+</details>
+
+### Fuentes
+
+- [subprocess](https://docs.python.org/3/library/subprocess.html) y [multiprocessing](https://docs.python.org/3/library/multiprocessing.html), documentación de Python
