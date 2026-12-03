@@ -1,0 +1,43 @@
+---
+titulo: Redes y sockets
+etiqueta: Test
+orden: 4
+entrada: Setenta preguntas para comprobar qué te sabes de la UT3. Se pueden hacer como un examen, con nota, o leer una a una con su respuesta.
+cuando: repaso de la UT3
+ejercicios: 64 preguntas de elegir una opción y 6 de relacionar u ordenar
+---
+import Simulacro from '../../../components/Simulacro.astro';
+import PreguntasTest from '../../../components/PreguntasTest.astro';
+import preguntas from '../../../data/simulacro-redes.json';
+
+## Simulacro
+
+Las 70 preguntas salen en orden aleatorio. Las marcadas con ★ son de lo visto en clase, y puedes practicar solo con ellas. La nota se calcula como en el simulacro de Despliegue.
+
+<Simulacro preguntas={preguntas} marca="de lo visto en clase" />
+
+Si fallas mucho en un bloque, repasa su tema en la [UT3](../ut3-redes-sockets/).
+
+## Cliente-servidor y TCP/IP
+
+<PreguntasTest preguntas={preguntas} bloque={1} />
+
+## Servidor y cliente TCP
+
+<PreguntasTest preguntas={preguntas} bloque={2} />
+
+## UDP
+
+<PreguntasTest preguntas={preguntas} bloque={3} />
+
+## Direcciones y nombres
+
+> No visto en clase.
+
+<PreguntasTest preguntas={preguntas} bloque={4} />
+
+## Mensajes, varios clientes y reintentos
+
+> No visto en clase.
+
+<PreguntasTest preguntas={preguntas} bloque={5} />

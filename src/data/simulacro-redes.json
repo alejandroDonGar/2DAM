@@ -1,0 +1,1276 @@
+[
+ {
+  "n": 1,
+  "bloque": 1,
+  "conf": true,
+  "enunciado": "¿Qué tres datos hacen falta para llegar a un proceso de otra máquina?",
+  "tipo": "test",
+  "opciones": [
+   "La IP, el PID y el usuario que lo ejecuta",
+   "La IP, el protocolo de transporte y el puerto",
+   "La IP, la MAC y el nombre del programa",
+   "La MAC, la máscara y el puerto"
+  ],
+  "correcta": 1,
+  "explicacion": "<p>La IP lleva al ordenador. El protocolo (TCP o UDP) y el puerto llevan al proceso que escucha dentro. El PID solo tiene sentido en su propia máquina.</p>"
+ },
+ {
+  "n": 2,
+  "bloque": 1,
+  "conf": true,
+  "enunciado": "En una arquitectura cliente-servidor, ¿quién inicia la comunicación?",
+  "tipo": "test",
+  "opciones": [
+   "Cualquiera de los dos, según el puerto",
+   "El cliente, cuando necesita algo del servidor",
+   "El servidor, cuando detecta un cliente nuevo",
+   "Los dos a la vez, con un SYN cada uno"
+  ],
+  "correcta": 1,
+  "explicacion": "<p>El servidor arranca antes y se queda esperando en un puerto conocido. Es el cliente quien llama.</p>"
+ },
+ {
+  "n": 3,
+  "bloque": 1,
+  "conf": true,
+  "enunciado": "Un programa escucha en el puerto UDP 53 y llega un segmento TCP al puerto 53. ¿Lo recibe?",
+  "tipo": "test",
+  "opciones": [
+   "Sí, pero le llega sin la cabecera TCP",
+   "No, porque el 53 solo se puede usar con TCP",
+   "Sí, porque el número de puerto coincide",
+   "No, porque TCP y UDP tienen puertos separados"
+  ],
+  "correcta": 3,
+  "explicacion": "<p>El TCP 53 y el UDP 53 son dos puertos distintos. DNS, por ejemplo, usa los dos.</p>"
+ },
+ {
+  "n": 4,
+  "bloque": 1,
+  "conf": true,
+  "enunciado": "¿Qué frase describe a TCP?",
+  "tipo": "test",
+  "opciones": [
+   "Entrega un flujo de octetos en orden y reenvía lo que se pierde",
+   "Manda mensajes sueltos sin saber si llegan",
+   "Envía a todos los equipos de la red a la vez",
+   "Conserva la separación entre un envío y el siguiente"
+  ],
+  "correcta": 0,
+  "explicacion": "<p>TCP abre una conexión, numera los octetos y reenvía lo perdido. Los mensajes sueltos, con su separación, son de UDP.</p>"
+ },
+ {
+  "n": 5,
+  "bloque": 1,
+  "conf": true,
+  "enunciado": "¿Cuál es el orden del saludo en tres pasos de TCP?",
+  "tipo": "test",
+  "opciones": [
+   "SYN, SYN-ACK, ACK",
+   "ACK, SYN, SYN-ACK",
+   "SYN, SYN-ACK, FIN",
+   "SYN, ACK, SYN-ACK"
+  ],
+  "correcta": 0,
+  "explicacion": "<p>El cliente pide abrir (SYN), el servidor acepta (SYN-ACK) y el cliente confirma (ACK). FIN sirve para cerrar.</p>"
+ },
+ {
+  "n": 6,
+  "bloque": 1,
+  "conf": true,
+  "enunciado": "¿Para qué sirve el saludo en tres pasos?",
+  "tipo": "test",
+  "opciones": [
+   "Para elegir el puerto en el que escuchará el servidor",
+   "Para cifrar lo que se va a enviar después",
+   "Para abrir la conexión y acordar los números de secuencia",
+   "Para confirmar que han llegado todos los datos"
+  ],
+  "correcta": 2,
+  "explicacion": "<p>Solo se hace una vez, al abrir. Los datos se confirman después, durante toda la conexión.</p>"
+ },
+ {
+  "n": 7,
+  "bloque": 1,
+  "conf": true,
+  "enunciado": "Durante una conexión TCP, ¿cómo se sabe qué datos han llegado?",
+  "tipo": "test",
+  "opciones": [
+   "Con la dirección MAC de cada paquete",
+   "El programa lo pregunta con <code>accept()</code>",
+   "Repitiendo el saludo después de cada envío",
+   "Con los números <code>seq</code> y <code>ack</code> de los segmentos"
+  ],
+  "correcta": 3,
+  "explicacion": "<p>Cada octeto tiene un número de secuencia (<code>seq</code>) y el otro lado contesta cuál espera después (<code>ack</code>).</p>"
+ },
+ {
+  "n": 8,
+  "bloque": 1,
+  "conf": true,
+  "enunciado": "¿En qué cabecera viajan los puertos?",
+  "tipo": "test",
+  "opciones": [
+   "En la de Ethernet",
+   "En ninguna, van dentro del mensaje",
+   "En la de TCP o la de UDP",
+   "En la de IP"
+  ],
+  "correcta": 2,
+  "explicacion": "<p>La cabecera IP lleva las direcciones IP. Los puertos van en la de transporte, que viaja dentro del paquete IP.</p>"
+ },
+ {
+  "n": 9,
+  "bloque": 1,
+  "conf": true,
+  "enunciado": "¿Qué identifica a un socket de conexión TCP?",
+  "tipo": "test",
+  "opciones": [
+   "El PID del cliente y el del servidor",
+   "Solo el puerto efímero del cliente",
+   "La IP y el puerto de los dos lados",
+   "La IP y el puerto del servidor"
+  ],
+  "correcta": 2,
+  "explicacion": "<p>Son cuatro datos. Al socket de escucha, en cambio, le bastan su IP y su puerto locales.</p>"
+ },
+ {
+  "n": 10,
+  "bloque": 1,
+  "conf": true,
+  "enunciado": "¿Por qué un servidor puede tener mil clientes a la vez en el puerto 80?",
+  "tipo": "test",
+  "opciones": [
+   "Porque en cada conexión cambia la IP o el puerto del cliente",
+   "Porque cada cliente recibe un puerto distinto del servidor",
+   "Porque todos los clientes comparten una sola conexión",
+   "Porque a partir del segundo cliente se usa UDP"
+  ],
+  "correcta": 0,
+  "explicacion": "<p>Todas las conexiones siguen en el puerto 80 del servidor. Se distinguen por los datos del cliente.</p>"
+ },
+ {
+  "n": 11,
+  "bloque": 1,
+  "conf": true,
+  "enunciado": "¿Qué es un puerto efímero?",
+  "tipo": "test",
+  "opciones": [
+   "El que el servidor elige en <code>bind()</code>",
+   "El que el sistema le da al cliente para esa conexión",
+   "Uno por debajo del 1024, reservado a servicios",
+   "Uno que se cierra solo pasados unos segundos"
+  ],
+  "correcta": 1,
+  "explicacion": "<p>El cliente no suele elegir puerto. El sistema le asigna uno libre y el servidor lo ve en <code>addr[1]</code>.</p>"
+ },
+ {
+  "n": 12,
+  "bloque": 1,
+  "conf": true,
+  "enunciado": "El cliente es 192.168.1.10:51234 y el servidor 192.168.1.20:4444. ¿Qué origen y destino lleva la respuesta del servidor?",
+  "tipo": "test",
+  "opciones": [
+   "Origen 192.168.1.20:51234, destino 192.168.1.10:4444",
+   "Origen 192.168.1.20:4444, destino 192.168.1.10:4444",
+   "Origen 192.168.1.10:51234, destino 192.168.1.20:4444",
+   "Origen 192.168.1.20:4444, destino 192.168.1.10:51234"
+  ],
+  "correcta": 3,
+  "explicacion": "<p>Para contestar se intercambian origen y destino. Cada IP conserva su puerto.</p>"
+ },
+ {
+  "n": 13,
+  "bloque": 1,
+  "conf": true,
+  "enunciado": "En <code>tcpdump</code>, ¿qué significa <code>[S.]</code>?",
+  "tipo": "test",
+  "opciones": [
+   "RST: nadie escucha en ese puerto",
+   "SYN y ACK: el servidor acepta la conexión",
+   "SYN: el cliente pide abrir la conexión",
+   "FIN: se cierra la conexión"
+  ],
+  "correcta": 1,
+  "explicacion": "<p>La S es SYN y el punto es ACK. El primer paso, solo SYN, sale como <code>[S]</code>.</p>"
+ },
+ {
+  "n": 14,
+  "bloque": 1,
+  "conf": true,
+  "enunciado": "En <code>tcpdump</code> ves el <code>[S]</code> del cliente y después un <code>[R.]</code>. ¿Qué ha pasado?",
+  "tipo": "test",
+  "opciones": [
+   "El servidor está ocupado con otro cliente",
+   "La conexión se ha abierto bien",
+   "El cliente ha cerrado con <code>close()</code>",
+   "Nadie escucha en ese puerto"
+  ],
+  "correcta": 3,
+  "explicacion": "<p>R es RST. Es lo que responde el sistema cuando llega un SYN a un puerto sin servidor.</p>"
+ },
+ {
+  "n": 15,
+  "bloque": 1,
+  "conf": true,
+  "enunciado": "Relaciona cada servicio con su puerto.",
+  "tipo": "puzle",
+  "piezas": [
+   {
+    "t": "22",
+    "h": 1
+   },
+   {
+    "t": "25",
+    "h": 2
+   },
+   {
+    "t": "53",
+    "h": 3
+   },
+   {
+    "t": "80",
+    "h": 4
+   },
+   {
+    "t": "443",
+    "h": 5
+   },
+   {
+    "t": "5432",
+    "h": null
+   }
+  ],
+  "lineas": [
+   {
+    "h": 1,
+    "texto": "SSH"
+   },
+   {
+    "h": 2,
+    "texto": "SMTP"
+   },
+   {
+    "h": 3,
+    "texto": "DNS"
+   },
+   {
+    "h": 4,
+    "texto": "HTTP"
+   },
+   {
+    "h": 5,
+    "texto": "HTTPS"
+   }
+  ]
+ },
+ {
+  "n": 16,
+  "bloque": 1,
+  "conf": true,
+  "enunciado": "En <code>ss -putnl</code>, ¿en qué estado sale un servidor UDP?",
+  "tipo": "test",
+  "opciones": [
+   "<code>ESTAB</code>",
+   "<code>LISTEN</code>",
+   "<code>UNCONN</code>",
+   "<code>TIME-WAIT</code>"
+  ],
+  "correcta": 2,
+  "explicacion": "<p>En UDP no hay conexiones, así que no puede estar en <code>LISTEN</code>. Ese estado es el del servidor TCP.</p>"
+ },
+ {
+  "n": 17,
+  "bloque": 1,
+  "conf": true,
+  "enunciado": "¿Por qué en clase se usa el puerto 4444 y no el 80?",
+  "tipo": "test",
+  "opciones": [
+   "Porque en Linux los puertos menores de 1024 piden permisos de <code>root</code>",
+   "Porque Python no admite puertos de dos cifras",
+   "Porque el 80 solo funciona con UDP",
+   "Porque el 4444 es el puerto oficial de los sockets"
+  ],
+  "correcta": 0,
+  "explicacion": "<p>Con un usuario normal, <code>bind()</code> al 80 da <code>PermissionError</code>. El 4444 está libre y no pide permisos.</p>"
+ },
+ {
+  "n": 18,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "Ordena las llamadas de un servidor TCP que atiende a un cliente.",
+  "tipo": "puzle",
+  "piezas": [
+   {
+    "t": "socket()",
+    "h": 1
+   },
+   {
+    "t": "bind()",
+    "h": 2
+   },
+   {
+    "t": "listen()",
+    "h": 3
+   },
+   {
+    "t": "accept()",
+    "h": 4
+   },
+   {
+    "t": "recv()",
+    "h": 5
+   },
+   {
+    "t": "sendall()",
+    "h": 6
+   },
+   {
+    "t": "close()",
+    "h": 7
+   },
+   {
+    "t": "connect()",
+    "h": null
+   }
+  ],
+  "lineas": [
+   {
+    "h": 1
+   },
+   {
+    "h": 2
+   },
+   {
+    "h": 3
+   },
+   {
+    "h": 4
+   },
+   {
+    "h": 5
+   },
+   {
+    "h": 6
+   },
+   {
+    "h": 7
+   }
+  ]
+ },
+ {
+  "n": 19,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "Ordena las llamadas de un cliente TCP que pregunta y espera la respuesta.",
+  "tipo": "puzle",
+  "piezas": [
+   {
+    "t": "socket()",
+    "h": 1
+   },
+   {
+    "t": "connect()",
+    "h": 2
+   },
+   {
+    "t": "sendall()",
+    "h": 3
+   },
+   {
+    "t": "recv()",
+    "h": 4
+   },
+   {
+    "t": "close()",
+    "h": 5
+   },
+   {
+    "t": "bind()",
+    "h": null
+   },
+   {
+    "t": "accept()",
+    "h": null
+   }
+  ],
+  "lineas": [
+   {
+    "h": 1
+   },
+   {
+    "h": 2
+   },
+   {
+    "h": 3
+   },
+   {
+    "h": 4
+   },
+   {
+    "h": 5
+   }
+  ]
+ },
+ {
+  "n": 20,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "Relaciona cada constante con lo que significa.",
+  "tipo": "puzle",
+  "piezas": [
+   {
+    "t": "AF_INET",
+    "h": 1
+   },
+   {
+    "t": "AF_INET6",
+    "h": 2
+   },
+   {
+    "t": "SOCK_STREAM",
+    "h": 3
+   },
+   {
+    "t": "SOCK_DGRAM",
+    "h": 4
+   },
+   {
+    "t": "SO_REUSEADDR",
+    "h": null
+   }
+  ],
+  "lineas": [
+   {
+    "h": 1,
+    "texto": "IPv4"
+   },
+   {
+    "h": 2,
+    "texto": "IPv6"
+   },
+   {
+    "h": 3,
+    "texto": "TCP"
+   },
+   {
+    "h": 4,
+    "texto": "UDP"
+   }
+  ]
+ },
+ {
+  "n": 21,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "¿Qué hace <code>servidor.bind((\"\", 4444))</code>?",
+  "tipo": "test",
+  "opciones": [
+   "Conecta con el puerto 4444 de otro equipo",
+   "Da error, porque falta escribir la IP",
+   "Ata el socket al 4444, pero solo para el propio equipo",
+   "Ata el socket al puerto 4444 en todas las IP de la máquina"
+  ],
+  "correcta": 3,
+  "explicacion": "<p><code>\"\"</code> equivale a <code>\"0.0.0.0\"</code>. Para admitir solo al propio equipo se pone <code>\"127.0.0.1\"</code>.</p>"
+ },
+ {
+  "n": 22,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "Un servidor hace <code>bind((\"127.0.0.1\", 4444))</code>. ¿Quién puede conectarse?",
+  "tipo": "test",
+  "opciones": [
+   "Cualquier equipo de Internet",
+   "Solo los programas de la misma máquina",
+   "Nadie, porque esa IP no sirve para escuchar",
+   "Cualquier equipo de la red local"
+  ],
+  "correcta": 1,
+  "explicacion": "<p><code>127.0.0.1</code> es el propio equipo. Es un fallo típico al probar desde otro ordenador.</p>"
+ },
+ {
+  "n": 23,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "¿Qué devuelve <code>accept()</code>?",
+  "tipo": "test",
+  "opciones": [
+   "Un socket nuevo para ese cliente y su dirección",
+   "El mismo socket de escucha, ya conectado",
+   "El mensaje del cliente y su dirección",
+   "<code>True</code> si el cliente ha podido entrar"
+  ],
+  "correcta": 0,
+  "explicacion": "<p>Se recoge con <code>conexion, addr = servidor.accept()</code>. El mensaje todavía no se ha leído.</p>"
+ },
+ {
+  "n": 24,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "Tras <code>conexion, addr = servidor.accept()</code>, ¿por dónde se lee lo que envía el cliente?",
+  "tipo": "test",
+  "opciones": [
+   "<code>servidor.accept(1024)</code>",
+   "<code>addr.recv(1024)</code>",
+   "<code>servidor.recv(1024)</code>",
+   "<code>conexion.recv(1024)</code>"
+  ],
+  "correcta": 3,
+  "explicacion": "<p>Los datos van por el socket de conexión. El de escucha solo sirve para recoger clientes nuevos.</p>"
+ },
+ {
+  "n": 25,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "¿Qué hace <code>conexion.recv(1024)</code>?",
+  "tipo": "test",
+  "opciones": [
+   "Espera hasta juntar exactamente 1024 octetos",
+   "Devuelve un mensaje completo, mida lo que mida",
+   "Espera a que llegue algo y devuelve hasta 1024 octetos",
+   "Devuelve <code>None</code> si todavía no ha llegado nada"
+  ],
+  "correcta": 2,
+  "explicacion": "<p>El 1024 es un máximo. Si llegan 4 octetos, devuelve 4. Si no ha llegado nada, bloquea.</p>"
+ },
+ {
+  "n": 26,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "En TCP, <code>recv()</code> devuelve <code>b\"\"</code>. ¿Qué significa?",
+  "tipo": "test",
+  "opciones": [
+   "Que el otro lado ha enviado un mensaje vacío",
+   "Que el otro lado ha cerrado la conexión",
+   "Que los datos no estaban en UTF-8",
+   "Que todavía no ha llegado ningún dato"
+  ],
+  "correcta": 1,
+  "explicacion": "<p>Si no hubiera datos, <code>recv()</code> seguiría esperando. <code>b\"\"</code> es la señal para salir del bucle.</p>"
+ },
+ {
+  "n": 27,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "¿Qué pasa al ejecutar <code>cliente.sendall(\"GET CODE PLEASE\")</code>?",
+  "tipo": "test",
+  "opciones": [
+   "Da <code>ConnectionRefusedError</code>",
+   "Se envía bien, Python lo convierte solo",
+   "Da <code>TypeError</code>, porque hay que enviar <code>bytes</code>",
+   "Se envía, pero el servidor recibe <code>b\"\"</code>"
+  ],
+  "correcta": 2,
+  "explicacion": "<p>Falta codificarlo: <code>\"GET CODE PLEASE\".encode(\"utf-8\")</code>.</p>"
+ },
+ {
+  "n": 28,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "¿En qué se diferencia <code>sendall()</code> de <code>send()</code>?",
+  "tipo": "test",
+  "opciones": [
+   "<code>sendall()</code> sigue hasta enviar todo; <code>send()</code> puede enviar solo una parte",
+   "<code>sendall()</code> codifica el texto y <code>send()</code> no lo hace",
+   "<code>sendall()</code> es para UDP y <code>send()</code>, para TCP",
+   "<code>sendall()</code> envía a todos los clientes; <code>send()</code>, a uno solo"
+  ],
+  "correcta": 0,
+  "explicacion": "<p><code>send()</code> devuelve cuántos octetos ha enviado, y el resto queda de tu cuenta. El «all» se refiere a los datos.</p>"
+ },
+ {
+  "n": 29,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "Un servidor ha hecho <code>listen()</code>, pero aún no ha llegado al <code>accept()</code>. ¿Puede conectar un <code>nc</code>?",
+  "tipo": "test",
+  "opciones": [
+   "No, da <code>ConnectionRefusedError</code>",
+   "No, hasta el <code>accept()</code> el puerto está cerrado",
+   "Sí, el sistema hace el saludo y lo deja en la cola",
+   "Sí, pero lo que escriba se pierde"
+  ],
+  "correcta": 2,
+  "explicacion": "<p>El saludo lo completa el sistema operativo. Lo que escriba el cliente espera en un búfer hasta que el programa lo lea.</p>"
+ },
+ {
+  "n": 30,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "Paras el servidor, lo relanzas enseguida y sale <code>Address already in use</code>. ¿Cómo se evita?",
+  "tipo": "test",
+  "opciones": [
+   "Activando <code>SO_REUSEADDR</code> después del <code>bind()</code>",
+   "Llamando dos veces a <code>listen()</code>",
+   "Activando <code>SO_REUSEADDR</code> antes del <code>bind()</code>",
+   "Cambiando <code>SOCK_STREAM</code> por <code>AF_INET</code>"
+  ],
+  "correcta": 2,
+  "explicacion": "<p>Quedan conexiones en <code>TIME_WAIT</code> y el sistema no suelta el puerto. La opción se mira en el <code>bind()</code>, por eso va antes.</p>"
+ },
+ {
+  "n": 31,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "Un servidor TCP sin hilos está en el <code>recv()</code> de un cliente. ¿Qué le pasa a un segundo cliente?",
+  "tipo": "test",
+  "opciones": [
+   "Se rechaza con <code>ConnectionRefusedError</code>",
+   "Expulsa al primero y ocupa su lugar",
+   "Se atiende a la vez que el primero",
+   "Conecta, pero espera a que terminen con el primero"
+  ],
+  "correcta": 3,
+  "explicacion": "<p>El sistema lo deja en la cola, y el programa no vuelve al <code>accept()</code> hasta terminar. Se arregla con un hilo por cliente.</p>"
+ },
+ {
+  "n": 32,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "¿Por qué el cliente TCP no suele hacer <code>bind()</code>?",
+  "tipo": "test",
+  "opciones": [
+   "Porque el cliente no usa ningún puerto",
+   "Porque el sistema le da un puerto libre al conectar",
+   "Porque usa el mismo puerto que el servidor",
+   "Porque <code>bind()</code> solo existe en UDP"
+  ],
+  "correcta": 1,
+  "explicacion": "<p>Se puede hacer, pero no hace falta. <code>bind()</code> es para quien espera en un puerto conocido.</p>"
+ },
+ {
+  "n": 33,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "Lanzas el cliente TCP antes que el servidor, en el mismo equipo. ¿Qué ocurre?",
+  "tipo": "test",
+  "opciones": [
+   "Se queda esperando hasta que arranque el servidor",
+   "Salta <code>TypeError</code> en el <code>connect()</code>",
+   "Conecta, y falla después al hacer <code>recv()</code>",
+   "Salta <code>ConnectionRefusedError</code> en el <code>connect()</code>"
+  ],
+  "correcta": 3,
+  "explicacion": "<p>No hay nadie en ese puerto, así que el sistema responde con un RST.</p>"
+ },
+ {
+  "n": 34,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "¿Qué falla en <code>cliente.connect((\"127.0.0.1\", \"4444\"))</code>?",
+  "tipo": "test",
+  "opciones": [
+   "El puerto tiene que ser un entero",
+   "La IP no puede ir entre comillas",
+   "El puerto tiene que ir antes que la IP",
+   "Sobran unos paréntesis"
+  ],
+  "correcta": 0,
+  "explicacion": "<p>Con el puerto como texto sale <code>TypeError</code>. Pasa mucho al leerlo de <code>sys.argv</code> sin <code>int()</code>.</p>"
+ },
+ {
+  "n": 35,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "Ejecutas <code>python3 cliente.py 127.0.0.1 4444</code>. ¿Qué vale <code>sys.argv[2]</code>?",
+  "tipo": "test",
+  "opciones": [
+   "El texto <code>\"4444\"</code>",
+   "El entero <code>4444</code>",
+   "Nada: da <code>IndexError</code>",
+   "El texto <code>\"127.0.0.1\"</code>"
+  ],
+  "correcta": 0,
+  "explicacion": "<p>En la posición 0 va el nombre del programa y en la 1, la IP. Todo llega como texto.</p>"
+ },
+ {
+  "n": 36,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "¿Qué falla en <code>cliente.connect(\"127.0.0.1\", 4444)</code>?",
+  "tipo": "test",
+  "opciones": [
+   "El puerto tendría que ir entre comillas",
+   "Faltan paréntesis: recibe una sola tupla",
+   "Falta hacer antes <code>listen()</code>",
+   "Nada, está bien escrito"
+  ],
+  "correcta": 1,
+  "explicacion": "<p>Lo correcto es <code>connect((ip, puerto))</code>. Con <code>bind</code> pasa lo mismo.</p>"
+ },
+ {
+  "n": 37,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "El cliente TCP hace <code>close()</code>. ¿Qué envía el sistema?",
+  "tipo": "test",
+  "opciones": [
+   "Un FIN",
+   "Un SYN",
+   "Un SYN-ACK",
+   "Nada, el servidor no se entera"
+  ],
+  "correcta": 0,
+  "explicacion": "<p>El servidor lo nota porque su <code>recv()</code> devuelve <code>b\"\"</code>.</p>"
+ },
+ {
+  "n": 38,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "Un servidor hace <code>conexion, addre = servidor.accept()</code> y después <code>print(addr[0])</code>. ¿Qué pasa?",
+  "tipo": "test",
+  "opciones": [
+   "Imprime una línea vacía",
+   "Da <code>NameError</code> en cuanto conecta un cliente",
+   "Imprime la IP del cliente",
+   "Da <code>NameError</code> nada más arrancar el programa"
+  ],
+  "correcta": 1,
+  "explicacion": "<p>La variable se llama <code>addre</code>. El fallo no sale hasta llegar al <code>print</code>, y antes está el <code>accept()</code>, que espera.</p>"
+ },
+ {
+  "n": 39,
+  "bloque": 2,
+  "conf": true,
+  "enunciado": "El cliente recibe el código y en pantalla sale <code>b'1234'</code>. ¿Qué falta?",
+  "tipo": "test",
+  "opciones": [
+   "Cerrar el socket antes de imprimir",
+   "Hacer <code>encode(\"utf-8\")</code> antes de imprimir",
+   "Hacer <code>decode(\"utf-8\")</code> antes de imprimir",
+   "Pedir más octetos en el <code>recv()</code>"
+  ],
+  "correcta": 2,
+  "explicacion": "<p>La <code>b</code> indica que son <code>bytes</code>. <code>decode</code> los pasa a texto.</p>"
+ },
+ {
+  "n": 40,
+  "bloque": 3,
+  "conf": true,
+  "enunciado": "Relaciona cada tarea con su llamada.",
+  "tipo": "puzle",
+  "piezas": [
+   {
+    "t": "recv()",
+    "h": 1
+   },
+   {
+    "t": "recvfrom()",
+    "h": 2
+   },
+   {
+    "t": "sendall()",
+    "h": 3
+   },
+   {
+    "t": "sendto()",
+    "h": 4
+   },
+   {
+    "t": "accept()",
+    "h": null
+   }
+  ],
+  "lineas": [
+   {
+    "h": 1,
+    "texto": "Recibir en TCP"
+   },
+   {
+    "h": 2,
+    "texto": "Recibir en UDP y saber quién lo manda"
+   },
+   {
+    "h": 3,
+    "texto": "Enviar en TCP"
+   },
+   {
+    "h": 4,
+    "texto": "Enviar en UDP indicando el destino"
+   }
+  ]
+ },
+ {
+  "n": 41,
+  "bloque": 3,
+  "conf": true,
+  "enunciado": "¿Qué necesita un servidor UDP antes de poder recibir?",
+  "tipo": "test",
+  "opciones": [
+   "Crear el socket, <code>bind()</code>, <code>listen()</code> y <code>accept()</code>",
+   "Crear el socket, <code>bind()</code> y <code>listen()</code>",
+   "Crear el socket y hacer <code>bind()</code>",
+   "Crear el socket y hacer <code>connect()</code>"
+  ],
+  "correcta": 2,
+  "explicacion": "<p>En UDP no hay conexiones que escuchar ni que aceptar.</p>"
+ },
+ {
+  "n": 42,
+  "bloque": 3,
+  "conf": true,
+  "enunciado": "¿Qué devuelve <code>recvfrom(65536)</code> en UDP?",
+  "tipo": "test",
+  "opciones": [
+   "Los datos y cuántos octetos ocupan",
+   "Solo los datos",
+   "Un socket nuevo y la dirección del cliente",
+   "Los datos y la dirección de quien los envía"
+  ],
+  "correcta": 3,
+  "explicacion": "<p>Sin esa dirección el servidor no sabría a quién contestar.</p>"
+ },
+ {
+  "n": 43,
+  "bloque": 3,
+  "conf": true,
+  "enunciado": "Cinco clientes hablan con un servidor UDP. ¿Cuántos sockets usa el servidor?",
+  "tipo": "test",
+  "opciones": [
+   "Diez",
+   "Uno",
+   "Seis",
+   "Cinco"
+  ],
+  "correcta": 1,
+  "explicacion": "<p>Todos los datagramas llegan al mismo socket. En TCP serían seis: el de escucha y uno por cliente.</p>"
+ },
+ {
+  "n": 44,
+  "bloque": 3,
+  "conf": true,
+  "enunciado": "En Linux llega un datagrama de 2000 octetos a un <code>recvfrom(1024)</code>. ¿Qué pasa?",
+  "tipo": "test",
+  "opciones": [
+   "Se leen 1024 y el resto se pierde",
+   "Se leen los 2000",
+   "El datagrama se devuelve al cliente",
+   "Se leen 1024 y el resto sale en la siguiente lectura"
+  ],
+  "correcta": 0,
+  "explicacion": "<p>Cada <code>recvfrom</code> consume un datagrama entero. Por eso en UDP se pide el máximo.</p>"
+ },
+ {
+  "n": 45,
+  "bloque": 3,
+  "conf": true,
+  "enunciado": "En TCP llegan 2000 octetos y se hace <code>recv(1024)</code>. ¿Qué pasa con los que no se han leído?",
+  "tipo": "test",
+  "opciones": [
+   "Se pierden",
+   "Se quedan en el cliente hasta que cierre",
+   "El cliente los tiene que volver a enviar",
+   "Salen en los siguientes <code>recv()</code>"
+  ],
+  "correcta": 3,
+  "explicacion": "<p>TCP es un flujo: lo que no se lee ahora espera en el búfer del sistema.</p>"
+ },
+ {
+  "n": 46,
+  "bloque": 3,
+  "conf": true,
+  "enunciado": "¿Por qué se usa <code>recvfrom(65536)</code> en UDP?",
+  "tipo": "test",
+  "opciones": [
+   "Porque con un número menor da error siempre",
+   "Porque reserva el puerto 65536",
+   "Porque todos los datagramas miden eso",
+   "Porque ningún datagrama puede ser mayor"
+  ],
+  "correcta": 3,
+  "explicacion": "<p>La longitud de la cabecera UDP tiene 16 bits: como mucho, 65 535 octetos. 65 536 cubre cualquier caso.</p>"
+ },
+ {
+  "n": 47,
+  "bloque": 3,
+  "conf": true,
+  "enunciado": "¿Qué hace <code>connect()</code> en un socket UDP?",
+  "tipo": "test",
+  "opciones": [
+   "Apunta el destino, sin enviar nada",
+   "Hace el saludo en tres pasos",
+   "Da error, porque UDP no tiene conexiones",
+   "Comprueba si el servidor está encendido"
+  ],
+  "correcta": 0,
+  "explicacion": "<p>Después se puede usar <code>send()</code> sin indicar el destino, y se descarta lo que llegue de otras direcciones.</p>"
+ },
+ {
+  "n": 48,
+  "bloque": 3,
+  "conf": true,
+  "enunciado": "¿Cuándo recibe su puerto un cliente UDP que no hace <code>bind()</code>?",
+  "tipo": "test",
+  "opciones": [
+   "Al crear el socket",
+   "En el primer <code>sendto()</code>",
+   "En el primer <code>recvfrom()</code>",
+   "Cuando el servidor hace <code>accept()</code>"
+  ],
+  "correcta": 1,
+  "explicacion": "<p>El sistema le da un puerto efímero al enviar por primera vez.</p>"
+ },
+ {
+  "n": 49,
+  "bloque": 3,
+  "conf": true,
+  "enunciado": "En Linux, un cliente UDP hace <code>sendto()</code> y <code>recvfrom()</code> con el servidor apagado. ¿Qué ocurre?",
+  "tipo": "test",
+  "opciones": [
+   "Salta <code>ConnectionRefusedError</code> en <code>sendto()</code>",
+   "El sistema reenvía el datagrama hasta que llegue",
+   "<code>recvfrom()</code> devuelve <code>b\"\"</code>",
+   "Se queda esperando en <code>recvfrom()</code>"
+  ],
+  "correcta": 3,
+  "explicacion": "<p>Nadie le avisa de que el servidor no está. Para no quedarse parado se usa <code>settimeout()</code>.</p>"
+ },
+ {
+  "n": 50,
+  "bloque": 3,
+  "conf": true,
+  "enunciado": "En el servidor de chat UDP, ¿para qué está el <code>if cli != addr</code>?",
+  "tipo": "test",
+  "opciones": [
+   "Para no devolver el mensaje a quien lo ha escrito",
+   "Para quitar a los clientes que se han ido",
+   "Para responder solo a quien ha escrito",
+   "Para no guardar dos veces al mismo cliente"
+  ],
+  "correcta": 0,
+  "explicacion": "<p>Recorre a todos los clientes y se salta al emisor. De los repetidos ya se ocupa el <code>set</code>.</p>"
+ },
+ {
+  "n": 51,
+  "bloque": 3,
+  "conf": true,
+  "enunciado": "Un cliente del chat UDP se cierra y se vuelve a lanzar. ¿Cómo lo ve el servidor?",
+  "tipo": "test",
+  "opciones": [
+   "No lo ve hasta que se reinicie el servidor",
+   "Como el mismo, porque UDP avisó de que se iba",
+   "Como un cliente nuevo, porque su puerto ha cambiado",
+   "Como el mismo, porque su IP no ha cambiado"
+  ],
+  "correcta": 2,
+  "explicacion": "<p>El servidor guarda <code>(ip, puerto)</code>. La dirección antigua se queda en la lista, porque UDP no avisa de que alguien se va.</p>"
+ },
+ {
+  "n": 52,
+  "bloque": 3,
+  "conf": true,
+  "enunciado": "Envías un archivo por UDP en trozos. ¿Cómo sabe el servidor que ha terminado?",
+  "tipo": "test",
+  "opciones": [
+   "Porque <code>recvfrom()</code> lanza un error al final",
+   "Por una marca acordada, como un datagrama vacío",
+   "Porque el primer datagrama trae siempre el tamaño total",
+   "Porque UDP envía un FIN al acabar"
+  ],
+  "correcta": 1,
+  "explicacion": "<p>UDP no tiene FIN. Conviene añadir <code>settimeout()</code>, porque la marca también se puede perder.</p>"
+ },
+ {
+  "n": 53,
+  "bloque": 3,
+  "conf": true,
+  "enunciado": "¿Qué pasa si llamas a <code>listen()</code> en un socket UDP?",
+  "tipo": "test",
+  "opciones": [
+   "No hace nada y el programa sigue",
+   "Empieza a aceptar conexiones",
+   "Da <code>OSError</code>",
+   "El socket pasa a ser TCP"
+  ],
+  "correcta": 2,
+  "explicacion": "<p><code>listen()</code> y <code>accept()</code> solo existen para conexiones, y UDP no las tiene.</p>"
+ },
+ {
+  "n": 54,
+  "bloque": 4,
+  "conf": false,
+  "enunciado": "Relaciona cada capa de TCP/IP con la dirección que usa.",
+  "tipo": "puzle",
+  "piezas": [
+   {
+    "t": "Nombre o URL",
+    "h": 1
+   },
+   {
+    "t": "Puerto",
+    "h": 2
+   },
+   {
+    "t": "Dirección IP",
+    "h": 3
+   },
+   {
+    "t": "Dirección MAC",
+    "h": 4
+   },
+   {
+    "t": "PID",
+    "h": null
+   }
+  ],
+  "lineas": [
+   {
+    "h": 1,
+    "texto": "Aplicación"
+   },
+   {
+    "h": 2,
+    "texto": "Transporte"
+   },
+   {
+    "h": 3,
+    "texto": "Internet"
+   },
+   {
+    "h": 4,
+    "texto": "Acceso a la red"
+   }
+  ]
+ },
+ {
+  "n": 55,
+  "bloque": 4,
+  "conf": false,
+  "enunciado": "¿Cuántos equipos caben en una red <code>/26</code>?",
+  "tipo": "test",
+  "opciones": [
+   "62",
+   "254",
+   "64",
+   "26"
+  ],
+  "correcta": 0,
+  "explicacion": "<p>Quedan 32 − 26 = 6 bits. Son 2⁶ = 64 direcciones, menos la de la red y la de difusión.</p>"
+ },
+ {
+  "n": 56,
+  "bloque": 4,
+  "conf": false,
+  "enunciado": "¿Cuál es la dirección de difusión de <code>192.168.1.0/24</code>?",
+  "tipo": "test",
+  "opciones": [
+   "<code>192.168.1.0</code>",
+   "<code>192.168.1.1</code>",
+   "<code>255.255.255.0</code>",
+   "<code>192.168.1.255</code>"
+  ],
+  "correcta": 3,
+  "explicacion": "<p>Es la última de la red. La <code>.0</code> es la de la propia red y <code>255.255.255.0</code>, la máscara.</p>"
+ },
+ {
+  "n": 57,
+  "bloque": 4,
+  "conf": false,
+  "enunciado": "¿Para qué sirve ARP?",
+  "tipo": "test",
+  "opciones": [
+   "Para saber qué MAC tiene una IP de tu red",
+   "Para saber qué IP tiene un nombre",
+   "Para repartir IP a los equipos",
+   "Para cambiar la IP privada por la pública"
+  ],
+  "correcta": 0,
+  "explicacion": "<p>De los nombres se ocupa DNS; de repartir IP, DHCP; del cambio de privada a pública, NAT.</p>"
+ },
+ {
+  "n": 58,
+  "bloque": 4,
+  "conf": false,
+  "enunciado": "Dos casas usan la IP <code>192.168.1.20</code> y las dos navegan sin problema. ¿Por qué?",
+  "tipo": "test",
+  "opciones": [
+   "Porque DNS las distingue por el nombre",
+   "Porque el router la cambia por la IP pública (NAT)",
+   "Porque navegar no necesita IP",
+   "Porque la MAC viaja hasta el destino"
+  ],
+  "correcta": 1,
+  "explicacion": "<p>Las IP privadas se repiten y no circulan por Internet. Fuera solo se ve la pública del router.</p>"
+ },
+ {
+  "n": 59,
+  "bloque": 4,
+  "conf": false,
+  "enunciado": "Te conectas a una wifi y tu equipo recibe una IP sin que hagas nada. ¿Quién se la da?",
+  "tipo": "test",
+  "opciones": [
+   "Un servidor DNS",
+   "La propia tarjeta de red, que la trae de fábrica",
+   "Un servidor DHCP",
+   "La página que visitas"
+  ],
+  "correcta": 2,
+  "explicacion": "<p>Casi siempre es el router. También da la máscara, la puerta de enlace y los DNS. Lo que trae la tarjeta de fábrica es la MAC.</p>"
+ },
+ {
+  "n": 60,
+  "bloque": 4,
+  "conf": false,
+  "enunciado": "¿Qué dice un registro DNS de tipo <code>A</code>?",
+  "tipo": "test",
+  "opciones": [
+   "La IPv6 de un nombre",
+   "La IPv4 de un nombre",
+   "Que un nombre es otro nombre",
+   "Qué servidor recibe el correo"
+  ],
+  "correcta": 1,
+  "explicacion": "<p>La IPv6 es <code>AAAA</code>, el correo es <code>MX</code> y el nombre que apunta a otro es <code>CNAME</code>.</p>"
+ },
+ {
+  "n": 61,
+  "bloque": 4,
+  "conf": false,
+  "enunciado": "¿Qué se le puede pasar a <code>connect</code> para llegar a la web de Python?",
+  "tipo": "test",
+  "opciones": [
+   "<code>(\"www.python.org/\", 443)</code>",
+   "<code>(\"https://www.python.org/\", 443)</code>",
+   "<code>(\"https://www.python.org\", \"443\")</code>",
+   "<code>(\"www.python.org\", 443)</code>"
+  ],
+  "correcta": 3,
+  "explicacion": "<p>Admite un nombre o una IP, sin <code>https://</code> ni barras. La traducción a IP la hace por dentro.</p>"
+ },
+ {
+  "n": 62,
+  "bloque": 5,
+  "conf": false,
+  "enunciado": "El cliente hace <code>sendall(b\"hola\")</code> y <code>sendall(b\"adios\")</code>. ¿Qué puede devolver el primer <code>recv(1024)</code> del servidor?",
+  "tipo": "test",
+  "opciones": [
+   "Siempre <code>b\"hola\"</code>",
+   "<code>b\"adios\"</code>, si llega antes",
+   "Cualquier trozo del principio, como <code>b\"holaadios\"</code>",
+   "Siempre <code>b\"holaadios\"</code>"
+  ],
+  "correcta": 2,
+  "explicacion": "<p>TCP mantiene el orden, pero no los cortes. Podría ser <code>b\"ho\"</code>, <code>b\"hola\"</code> o todo junto.</p>"
+ },
+ {
+  "n": 63,
+  "bloque": 5,
+  "conf": false,
+  "enunciado": "¿Cómo se separan los mensajes en una conexión TCP?",
+  "tipo": "test",
+  "opciones": [
+   "Con una marca al final, como <code>\\n</code>, o con el tamaño delante",
+   "Con un puerto distinto para cada mensaje",
+   "No hace falta, TCP ya los separa",
+   "Con un <code>sendall()</code> para cada mensaje"
+  ],
+  "correcta": 0,
+  "explicacion": "<p>Lo tienen que acordar cliente y servidor. Un <code>sendall()</code> no equivale a un <code>recv()</code>.</p>"
+ },
+ {
+  "n": 64,
+  "bloque": 5,
+  "conf": false,
+  "enunciado": "¿Cuántos octetos ocupa <code>\"adiós\"</code> en UTF-8?",
+  "tipo": "test",
+  "opciones": [
+   "7",
+   "6",
+   "10",
+   "5"
+  ],
+  "correcta": 1,
+  "explicacion": "<p>Las letras sin tilde ocupan 1 octeto y la «ó» ocupa 2. Por eso la longitud se mide después de <code>encode</code>.</p>"
+ },
+ {
+  "n": 65,
+  "bloque": 5,
+  "conf": false,
+  "enunciado": "En un servidor TCP con un hilo por cliente, ¿qué hace el hilo principal?",
+  "tipo": "test",
+  "opciones": [
+   "Hablar con el primer cliente y repartir el resto",
+   "Leer los mensajes de todos los clientes",
+   "Esperar con <code>join()</code> a cada cliente antes de aceptar otro",
+   "Solo <code>accept()</code> y lanzar un hilo por cada conexión"
+  ],
+  "correcta": 3,
+  "explicacion": "<p>Si hablara con un cliente, o lo esperara con <code>join()</code>, no volvería al <code>accept()</code> y los demás quedarían en la cola.</p>"
+ },
+ {
+  "n": 66,
+  "bloque": 5,
+  "conf": false,
+  "enunciado": "En un servidor de chat con hilos, ¿por qué se usa un <code>Lock</code>?",
+  "tipo": "test",
+  "opciones": [
+   "Para que solo se conecte un cliente cada vez",
+   "Porque dos clientes no pueden usar el mismo puerto",
+   "Porque todos los hilos usan la misma lista de clientes",
+   "Para cifrar los mensajes"
+  ],
+  "correcta": 2,
+  "explicacion": "<p>Un hilo puede estar recorriendo la lista mientras otro borra a quien acaba de salir.</p>"
+ },
+ {
+  "n": 67,
+  "bloque": 5,
+  "conf": false,
+  "enunciado": "¿Por qué un cliente de chat necesita dos hilos?",
+  "tipo": "test",
+  "opciones": [
+   "Porque un socket no puede enviar y recibir",
+   "Porque usa un puerto para enviar y otro para recibir",
+   "Porque el servidor exige dos conexiones",
+   "Porque <code>input()</code> y leer del socket bloquean"
+  ],
+  "correcta": 3,
+  "explicacion": "<p>Con un solo hilo, mientras espera a que escribas no muestra lo que llega.</p>"
+ },
+ {
+  "n": 68,
+  "bloque": 5,
+  "conf": false,
+  "enunciado": "Un socket UDP tiene <code>settimeout(1)</code> y no llega nada. ¿Qué hace <code>recvfrom()</code>?",
+  "tipo": "test",
+  "opciones": [
+   "Vuelve a enviar el último mensaje",
+   "Lanza <code>TimeoutError</code> al cabo de un segundo",
+   "Cierra el socket",
+   "Devuelve <code>b\"\"</code> al cabo de un segundo"
+  ],
+  "correcta": 1,
+  "explicacion": "<p>Se captura con <code>try/except</code>, y ahí decides si vuelves a enviar. Python no reintenta por ti.</p>"
+ },
+ {
+  "n": 69,
+  "bloque": 5,
+  "conf": false,
+  "enunciado": "Un cliente UDP repite las peticiones sin respuesta. ¿Por qué conviene numerarlas?",
+  "tipo": "test",
+  "opciones": [
+   "Para que lleguen más rápido",
+   "Para que UDP las entregue en orden",
+   "Para que el servidor no haga dos veces lo mismo",
+   "Para que el sistema les asigne un puerto"
+  ],
+  "correcta": 2,
+  "explicacion": "<p>Quizá la petición llegó y se perdió la respuesta. Con el número, el servidor reconoce la repetida.</p>"
+ },
+ {
+  "n": 70,
+  "bloque": 5,
+  "conf": false,
+  "enunciado": "¿Qué hace falta para enviar un datagrama a <code>255.255.255.255</code>?",
+  "tipo": "test",
+  "opciones": [
+   "Activar <code>SO_BROADCAST</code> en un socket UDP",
+   "Activar <code>SO_REUSEADDR</code> y hacer <code>listen()</code>",
+   "Hacer <code>connect()</code> con cada equipo",
+   "Activar <code>SO_BROADCAST</code> en un socket TCP"
+  ],
+  "correcta": 0,
+  "explicacion": "<p>Sin esa opción sale <code>PermissionError</code>. TCP no puede difundir, porque su conexión es entre dos extremos.</p>"
+ }
+]

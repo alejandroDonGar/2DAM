@@ -1,0 +1,23 @@
+---
+// Lista de preguntas de un simulacro con su respuesta plegada. Sale del mismo JSON que <Simulacro>.
+interface Pregunta {
+  n: number; bloque: number; conf: boolean; enunciado: string; tipo: string;
+  opciones?: string[]; correcta?: number; explicacion?: string;
+  piezas?: { t: string; h: number | null }[]; lineas?: { h: number; texto?: string }[];
+}
+interface Props { preguntas: Pregunta[]; bloque: number }
+const { preguntas, bloque } = Astro.props;
+const letra = (i: number) => 'abcd'[i];
+---
+{preguntas.filter(p => p.bloque === bloque).map(p => (<>
+  <p><strong>{p.n}. {p.conf && '★ '}<Fragment set:html={p.enunciado} /></strong></p>
+  {p.opciones
+    ? <ul>{p.opciones.map((o, i) => <li>{letra(i)}) <Fragment set:html={o} /></li>)}</ul>
+    : <p>Piezas: {p.piezas!.map(x => x.t).sort().map((t, i) => <>{i > 0 && ' · '}<code>{t}</code></>)}</p>}
+  <details>
+    <summary>Respuesta</summary>
+    {p.opciones
+      ? <><p><strong>{letra(p.correcta!)})</strong> <Fragment set:html={p.opciones[p.correcta!]} /></p><Fragment set:html={p.explicacion} /></>
+      : <ol>{p.lineas!.map(l => <li>{l.texto && `${l.texto}: `}<code>{p.piezas!.find(x => x.h === l.h)!.t}</code></li>)}</ol>}
+  </details>
+</>))}

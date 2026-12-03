@@ -321,6 +321,7 @@ document.querySelectorAll('figure[data-puzle]').forEach(fig => {
 document.querySelectorAll('[data-simulacro]').forEach(caja => {
   const banco = JSON.parse(caja.dataset.simulacro);
   const LETRAS = 'abcd';
+  const marca = caja.dataset.marca;   // qué significa la ★
   let ronda = [], i = 0, res = [];
 
   const barajar = a => {
@@ -346,7 +347,7 @@ document.querySelectorAll('[data-simulacro]').forEach(caja => {
     const conf = banco.filter(p => p.conf).length;
     caja.innerHTML = `
       <h3 class="sm-titulo">Simulacro de examen</h3>
-      <p>Las ${banco.length} preguntas de esta página en orden aleatorio, una a una. Al contestar ves si has acertado y por qué. Las marcadas con ★ son las ${conf} confirmadas.</p>
+      <p>Las ${banco.length} preguntas de esta página en orden aleatorio, una a una. Al contestar ves si has acertado y por qué. Las marcadas con ★ son las ${conf} ${marca}.</p>
       <ul class="sm-reglas">
         <li><strong>Acierto:</strong> +1</li>
         <li><strong>Fallo:</strong> −0,5 (cada dos fallos quitan un acierto)</li>
@@ -389,7 +390,7 @@ document.querySelectorAll('[data-simulacro]').forEach(caja => {
         <div class="sm-controles">${boton('responder', 'Responder', true)}${boton('blanco', 'Dejar en blanco')}${boton('terminar', 'Terminar ahora')}</div>`;
     }
     caja.innerHTML = `${marcador()}
-      <h3 class="sm-enunciado" tabindex="-1">${p.conf ? '<span class="sm-conf" title="Confirmada">★</span> ' : ''}${p.enunciado}</h3>
+      <h3 class="sm-enunciado" tabindex="-1">${p.conf ? '<span class="sm-conf" title="${marca}">★</span> ' : ''}${p.enunciado}</h3>
       ${cuerpo}
       <div class="sm-respuesta" aria-live="polite"></div>`;
     // El texto de las piezas se pone con textContent: puede llevar < o >.
