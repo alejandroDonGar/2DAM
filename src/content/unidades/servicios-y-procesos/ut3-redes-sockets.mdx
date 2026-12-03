@@ -1250,7 +1250,7 @@ Se perdió la respuesta y el cliente, que no sabe si llegó la pregunta, la ha r
 
 ### Qué se ve
 
-Lo más probable en el examen es tener que escribir uno de estos cuatro programas sin mirar: un servidor TCP, un cliente TCP, un servidor UDP o un cliente UDP. Aquí se construye cada uno línea a línea y se sigue con el depurador una conversación completa. Al final hay una plantilla mínima para memorizar y un puzle para comprobar que se ha quedado.
+Lo más probable en el examen es tener que escribir uno de estos cuatro programas sin mirar: un servidor TCP, un cliente TCP, un servidor UDP o un cliente UDP. Aquí se construye cada uno línea a línea y se sigue con el depurador una conversación completa. Al final hay una plantilla mínima para memorizar y los cuatro programas con huecos para rellenar.
 
 ### Conceptos
 
@@ -1454,6 +1454,56 @@ conexion, addr = s.__4__()
 datos = __5__.recv(1024)
 __5__.sendall("Recibido".__6__("utf-8"))
 __5__.close()
+```
+
+</Puzle>
+
+El cliente TCP:
+
+<Puzle archivo="cliente_tcp.py" ejercicio="Unidad 2" piezas={[
+  { t: 'SOCK_STREAM', hueco: 1 },
+  { t: 'SOCK_DGRAM', porque: 'Es UDP. Este cliente habla con un servidor TCP, que no recibiría nada.' },
+  { t: 'connect', hueco: 2 },
+  { t: 'bind', porque: 'bind es de quien espera en un puerto. El cliente llama.' },
+  { t: 'sendall', hueco: 3 },
+  { t: 'sendto', porque: 'sendto pide también la dirección de destino. En TCP ya la fijó connect.' },
+  { t: 'decode', hueco: 4 },
+  { t: 'encode', porque: 'encode pasa de texto a bytes. Lo que llega son bytes y hay que convertirlos en texto.' },
+]}>
+
+```python
+c = socket.socket(socket.AF_INET, socket.__1__)
+c.__2__(("127.0.0.1", 4444))
+c.__3__("hola".encode("utf-8"))
+respuesta = c.recv(1024)
+print(respuesta.__4__("utf-8"))
+c.close()
+```
+
+</Puzle>
+
+El servidor UDP:
+
+<Puzle archivo="servidor_udp.py" ejercicio="Unidad 2" piezas={[
+  { t: 'SOCK_DGRAM', hueco: 1 },
+  { t: 'SOCK_STREAM', porque: 'Es TCP. Antes de recibir haría falta listen y accept.' },
+  { t: 'bind', hueco: 2 },
+  { t: 'connect', porque: 'connect es de quien llama. El servidor espera en su puerto.' },
+  { t: 'recvfrom', hueco: 3 },
+  { t: 'recv', porque: 'recv solo devuelve los datos. Sin la dirección no sabes a quién contestar.' },
+  { t: 'sendto', hueco: 4 },
+  { t: 'sendall', porque: 'sendall no lleva destino, y en UDP hay que indicarlo en cada envío.' },
+  { t: 'addr', hueco: 5 },
+  { t: '("", 4444)', porque: 'Es la dirección del propio servidor. Se contesta a quien mandó el datagrama.' },
+]}>
+
+```python
+s = socket.socket(socket.AF_INET, socket.__1__)
+s.__2__(("", 4444))
+
+while True:
+    datos, addr = s.__3__(65536)
+    s.__4__(datos, __5__)
 ```
 
 </Puzle>
